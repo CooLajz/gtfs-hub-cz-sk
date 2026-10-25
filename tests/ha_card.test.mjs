@@ -3,8 +3,18 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const elements = new Map();
+class ElementStub {
+  innerHTML = '';
+  listeners = {};
+  scrollTop = 0;
+  addEventListener(type, listener) { this.listeners[type] = listener; }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.listeners.close?.(); }
+  focus() { this.focused = true; }
+  querySelector(selector) { return (this.children ??= {})[selector] ??= new ElementStub(); }
+}
 globalThis.HTMLElement = class {
-  attachShadow() { this.shadowRoot = { innerHTML: '' }; }
+  attachShadow() { this.shadowRoot = new ElementStub(); }
 };
 globalThis.customElements = { get: (name) => elements.get(name), define: (name, value) => elements.set(name, value) };
 globalThis.window = {};
@@ -35,7 +45,7 @@ function render(state, config = {}) {
   const card = new Card();
   card.setConfig({ entity, ...config });
   card.hass = { states: state ? { [entity]: state } : {} };
-  return card.shadowRoot.innerHTML;
+  return card.dashboard.innerHTML;
 }
 const attributes = { generated_at: new Date().toISOString(), realtime_stale: false, stop_name: 'Zastávka', departures: [row] };
 test('handles missing, unavailable, empty and stale data', () => {
@@ -135,7 +145,7 @@ test('delay column follows displayed non-cancelled rows and realtime availabilit
   const card=new Card(); card.setConfig({entity});
   for (const [departures,visible] of [[[missing],false],[[row],true],[[missing],false]]) {
     card.hass={states:{[entity]:state(departures)}};
-    assert.equal(card.shadowRoot.innerHTML.includes('Zpož. min'),visible);
+    assert.equal(card.dashboard.innerHTML.includes('Zpož. min'),visible);
   }
 });
 
@@ -154,5 +164,37 @@ test('line number defaults to visible and is independent of transport icons', ()
     const unknown=render({...state,attributes:{...state.attributes,departures:[{...row,line:'501',transport_mode:'unknown'}]}},{layout,show_line_number:false});
     assert.ok(!unknown.includes('<span class="line"'));
     assert.ok(neither.includes('Odjezd podle jízdního řádu'));
+  }
+});
+
+
+test('detail has an independent configurable limit bounded by sensor data and remains live', () => {
+  const card = new Card();
+  card.setConfig({ entity, limit: 3, detail_limit: 12 });
+  const update = (count) => { card.hass = { states: { [entity]: { state: '5', attributes: {
+    ...attributes, departures: Array.from({ length: count }, (_, index) => ({ ...row, destination: `Cíl ${index}` })),
+  } } } }; };
+  const count = (element) => (element.innerHTML.match(/<li /g) || []).length;
+  update(20);
+  card.openDetail();
+  assert.equal(card.dialog.open, true);
+  assert.equal(count(card.dashboard), 3);
+  assert.equal(count(card.detail), 12);
+  card.detail.scrollTop = 100;
+  update(8);
+  assert.equal(count(card.detail), 8);
+  assert.equal(card.dialog.open, true);
+  assert.equal(card.detail.scrollTop, 100);
+  card.setConfig({ entity, limit: 3, detail_limit: 5 });
+  assert.equal(count(card.detail), 5);
+  card.isConnected = true;
+  card.dialog.close();
+  assert.equal(card.dashboard.focused, true);
+  card.setConfig({ entity, limit: 3 });
+  card.openDetail();
+  assert.equal(count(card.detail), 8);
+  assert.equal(card.config.detail_limit, 12);
+  for (const detail_limit of [0, -1, 51, 1.5, '12', null]) {
+    assert.throws(() => card.setConfig({ entity, detail_limit }), /Počet odjezdů v detailu/);
   }
 });
