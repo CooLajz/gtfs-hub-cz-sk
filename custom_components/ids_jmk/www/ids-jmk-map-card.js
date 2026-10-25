@@ -1,3 +1,13 @@
+// HA may replace both customElements and HTMLElement during frontend startup.
+// Wait before declaring classes, so cards use the final scoped-registry polyfill.
+// Standalone previews without the HA root keep registering immediately.
+if (globalThis.document?.querySelector?.("home-assistant")) {
+  // Do not bind whenDefined() to the old registry: its promise can stay pending.
+  while (!customElements.get("home-assistant")) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+}
+
 /* Vehicle data travel through HA WebSocket; no per-vehicle entities. */
 const TYPE = "ids-jmk-map-card";
 const esc = (value) =>

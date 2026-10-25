@@ -1,3 +1,13 @@
+// HA may replace both customElements and HTMLElement during frontend startup.
+// Wait before declaring classes, so cards use the final scoped-registry polyfill.
+// Standalone previews without the HA root keep registering immediately.
+if (globalThis.document?.querySelector?.("home-assistant")) {
+  // Do not bind whenDefined() to the old registry: its promise can stay pending.
+  while (!customElements.get("home-assistant")) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+}
+
 import { BoardVisibility } from "./board-visibility.js";
 /* Alerts from board sensor attributes; no independent API requests. */
 const TYPE = "ids-jmk-alerts-card";
