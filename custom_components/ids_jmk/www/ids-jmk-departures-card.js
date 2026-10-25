@@ -1,7 +1,7 @@
 import { BoardVisibility } from "./board-visibility.js";
 /* IDS JMK dashboard card. No external dependencies or direct API requests. */
 const TYPE = "ids-jmk-departures-card";
-const DEFAULTS = { show_header: true, show_footer: true, limit: 10, layout: "modern", highlight_minutes: 5, show_platform: true, show_accessibility: true, show_transport_icon: true, show_line_number: true, show_departure_day: true };
+const DEFAULTS = { show_header: true, show_footer: true, limit: 10, detail_limit: 12, layout: "modern", highlight_minutes: 5, show_platform: true, show_accessibility: true, show_transport_icon: true, show_line_number: true, show_departure_day: true };
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const time = (value) => {
@@ -63,6 +63,16 @@ export function isUpcoming(row, threshold, now = Date.now()) {
 const styles = `
   :host { display:block; container-type:inline-size; color:var(--primary-text-color, #202c24); }
   * { box-sizing:border-box; }
+  .dashboard { cursor:pointer; border-radius:var(--ha-card-border-radius, 16px); }
+  .dashboard:focus-visible, .close:focus-visible { outline:2px solid var(--primary-color, #447b32); outline-offset:3px; }
+  dialog { padding:0; border:1px solid var(--divider-color, #e6eae6); border-radius:16px; width:min(900px, calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100dvh - 32px); color:var(--primary-text-color, #202c24); background:var(--ha-card-background, var(--card-background-color, white)); }
+  dialog::backdrop { background:rgba(0,0,0,.55); }
+  dialog[open] { display:flex; flex-direction:column; }
+  .dialog-header { display:flex; align-items:center; gap:16px; padding:12px 16px; border-bottom:1px solid var(--divider-color, #e6eae6); }
+  .dialog-header h2 { flex:1; font-size:20px; }
+  .close { flex:none; width:44px; height:44px; border:0; border-radius:50%; background:transparent; color:inherit; cursor:pointer; font-size:28px; }
+  .detail { overflow:auto; overscroll-behavior:contain; min-height:0; container-type:inline-size; }
+  .detail ha-card { border:0; border-radius:0; }
   ha-card { display:block; overflow:hidden; background:var(--ha-card-background, var(--card-background-color, white)); border-radius:var(--ha-card-border-radius, 16px); }
   header { display:flex; align-items:center; gap:12px; padding:20px 20px 16px; }
   .badge { display:grid; place-items:center; width:42px; height:42px; flex-shrink:0; border-radius:13px; color:var(--primary-color, #447b32); background:color-mix(in srgb, var(--primary-color, #447b32) 13%, transparent); }
@@ -162,6 +172,9 @@ class IDSJMKDeparturesCard extends HTMLElement {
     if (config.limit !== undefined && (!Number.isInteger(config.limit) || config.limit < 1 || config.limit > 50)) {
       throw new Error("Počet odjezdů musí být celé číslo od 1 do 50.");
     }
+    if (config.detail_limit !== undefined && (!Number.isInteger(config.detail_limit) || config.detail_limit < 1 || config.detail_limit > 50)) {
+      throw new Error("Počet odjezdů v detailu musí být celé číslo od 1 do 50.");
+    }
     if (config.layout !== undefined && !["modern", "compact"].includes(config.layout)) {
       throw new Error("Vyberte vzhled Moderní nebo Kompaktní.");
     }
@@ -185,7 +198,7 @@ class IDSJMKDeparturesCard extends HTMLElement {
     this.timer = setInterval(() => this.render(), 15000);
     this.render();
   }
-  disconnectedCallback() { this.visibility.disconnect(); clearInterval(this.timer); this.unsubscribe?.(); this.unsubscribe = undefined; }
+  disconnectedCallback() { this.dialog?.close(); this.visibility.disconnect(); clearInterval(this.timer); this.unsubscribe?.(); this.unsubscribe = undefined; }
   getCardSize() { return (this.config?.show_header === false ? 0 : 1.3) + (this.config?.show_footer === false ? 0 : 0.7) + (this.config?.limit ?? 10) * (this.config?.layout === "compact" ? 0.8 : 1.4); }
   getGridOptions() { return { columns: 12, min_columns: 12 }; }
   static getConfigElement() { return document.createElement(`${TYPE}-editor`); }
@@ -196,10 +209,53 @@ class IDSJMKDeparturesCard extends HTMLElement {
   }
   render() {
     if (!this.config || !this.shadowRoot) return;
+    if (!this.dashboard) {
+      this.shadowRoot.innerHTML = `<style>${styles}</style><div class="dashboard" role="button" tabindex="0" aria-label="Zobrazit více odjezdů" aria-haspopup="dialog"></div><dialog aria-labelledby="detail-title"><div class="dialog-header"><h2 id="detail-title"></h2><button class="close" type="button" aria-label="Zavřít detail" autofocus>×</button></div><div class="detail"></div></dialog>`;
+      this.dashboard = this.shadowRoot.querySelector(".dashboard");
+      this.dialog = this.shadowRoot.querySelector("dialog");
+      this.detail = this.shadowRoot.querySelector(".detail");
+      this.detailTitle = this.shadowRoot.querySelector("#detail-title");
+      this.dashboard.addEventListener("click", () => this.openDetail());
+      this.dashboard.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.openDetail(); }
+      });
+      this.shadowRoot.querySelector(".close").addEventListener("click", () => this.dialog.close());
+      // Only a gesture starting AND ending outside the dialog dismisses it.
+      const outside = (event) => {
+        const rect = this.dialog.getBoundingClientRect();
+        return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+      };
+      this.dialog.addEventListener("pointerdown", (event) => { this.backdropDown = event.target === this.dialog && outside(event); });
+      this.dialog.addEventListener("click", (event) => {
+        if (this.backdropDown && event.target === this.dialog && outside(event)) this.dialog.close();
+        this.backdropDown = false;
+      });
+      this.dialog.addEventListener("close", () => { if (this.isConnected) this.dashboard.focus({ preventScroll: true }); });
+    }
+    const markup = this.boardMarkup(this.config.limit);
+    if (markup !== this._markup) { this.dashboard.innerHTML = markup; this._markup = markup; }
+    if (this.dialog.open) this.renderDetail();
+  }
+  openDetail() {
+    if (!this.dialog || this.dialog.open) return;
+    this.renderDetail();
+    this.dialog.showModal();
+  }
+  renderDetail() {
+    this.detailTitle.textContent = this.config.title || this.states?.[this.config.entity]?.attributes?.stop_name || "Odjezdová tabule";
+    const markup = this.boardMarkup(this.config.detail_limit, true);
+    if (markup !== this._detailMarkup) {
+      const scrollTop = this.detail.scrollTop;
+      this.detail.innerHTML = markup;
+      this.detail.scrollTop = scrollTop;
+      this._detailMarkup = markup;
+    }
+  }
+  boardMarkup(limit, detail = false) {
     const state = this.states?.[this.config.entity];
     const attributes = state?.attributes ?? {};
     const title = this.config.title || attributes.stop_name || "Odjezdová tabule";
-    const rows = Array.isArray(attributes.departures) ? attributes.departures.slice(0, this.config.limit) : [];
+    const rows = Array.isArray(attributes.departures) ? attributes.departures.slice(0, limit) : [];
     const now = Date.now();
     const showLineNumber = this.config.show_line_number;
     const hasTransport = this.config.show_transport_icon && rows.some(row => transportIcon(row.transport_mode));
@@ -242,15 +298,11 @@ class IDSJMKDeparturesCard extends HTMLElement {
         </li>`;
       }).join("")}</ol>`;
     }
-    const markup = `<style>${styles}</style><ha-card class="${this.config.layout}${this.config.show_header ? "" : " no-header"}">
-      ${this.config.show_header ? `<header><div class="badge">${icon("bus-clock", "Odjezdy IDS JMK")}</div><div class="heading"><div class="eyebrow">IDS JMK · ODJEZDY</div><h2>${escape(title)}</h2></div></header>` : ""}
+    return `<ha-card class="${this.config.layout}${this.config.show_header && !detail ? "" : " no-header"}">
+      ${this.config.show_header && !detail ? `<header><div class="badge">${icon("bus-clock", "Odjezdy IDS JMK")}</div><div class="heading"><div class="eyebrow">IDS JMK · ODJEZDY</div><h2>${escape(title)}</h2></div></header>` : ""}
       ${body}
       ${this.config.show_footer ? `<footer><span class="status ${stale || unavailable ? "warning" : ""}"><span class="dot"></span>${unavailable ? "Bez spojení" : old ? "Data nejsou aktuální" : stale ? "Realtime není aktuální" : !realtimeEnabled ? "Jízdní řád · realtime vypnutý" : "Data aktualizována"}</span><span>Aktualizace ${escape(time(attributes.generated_at))}</span></footer>` : ""}
     </ha-card>`;
-    if (markup !== this._markup) {
-      this.shadowRoot.innerHTML = markup;
-      this._markup = markup;
-    }
   }
 }
 
@@ -269,6 +321,7 @@ class IDSJMKDeparturesEditor extends HTMLElement {
         { name: "layout", required: true, selector: { select: { mode: "dropdown", options: [{ value: "modern", label: "Moderní" }, { value: "compact", label: "Kompaktní" }] } } },
         { name: "highlight_minutes", required: true, selector: { number: { min: 0, max: 60, mode: "box", unit_of_measurement: "min" } } },
         { name: "limit", required: true, selector: { number: { min: 1, max: 50, mode: "box" } } },
+        { name: "detail_limit", required: true, selector: { number: { min: 1, max: 50, mode: "box" } } },
         { name: "show_header", selector: { boolean: {} } },
         { name: "show_footer", selector: { boolean: {} } },
         { name: "show_departure_day", selector: { boolean: {} } },
@@ -277,7 +330,7 @@ class IDSJMKDeparturesEditor extends HTMLElement {
         { name: "show_platform", selector: { boolean: {} } },
         { name: "show_accessibility", selector: { boolean: {} } },
       ];
-      const labels = { show_header: "Zobrazit záhlaví", show_footer: "Zobrazit zápatí", entity: "Senzor odjezdové tabule", title: "Vlastní nadpis (volitelné)", layout: "Vzhled karty", highlight_minutes: "Zvýraznit odjezd do (0 = vypnuto)", limit: "Počet zobrazených odjezdů", show_departure_day: "Zobrazit den odjezdu", show_line_number: "Zobrazit číslo linky", show_transport_icon: "Zobrazit ikonu druhu dopravy", show_platform: "Zobrazit stanoviště", show_accessibility: "Zobrazit ikonky vybavení podle jízdního řádu" };
+      const labels = { show_header: "Zobrazit záhlaví", show_footer: "Zobrazit zápatí", entity: "Senzor odjezdové tabule", title: "Vlastní nadpis (volitelné)", layout: "Vzhled karty", highlight_minutes: "Zvýraznit odjezd do (0 = vypnuto)", limit: "Počet odjezdů na kartě", detail_limit: "Počet odjezdů v detailu po klepnutí", show_departure_day: "Zobrazit den odjezdu", show_line_number: "Zobrazit číslo linky", show_transport_icon: "Zobrazit ikonu druhu dopravy", show_platform: "Zobrazit stanoviště", show_accessibility: "Zobrazit ikonky vybavení podle jízdního řádu" };
       this.form.computeLabel = (schema) => labels[schema.name];
       this.form.addEventListener("value-changed", (event) => {
         event.stopPropagation();
@@ -285,7 +338,7 @@ class IDSJMKDeparturesEditor extends HTMLElement {
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this.config }, bubbles: true, composed: true }));
       });
       const help = document.createElement("p");
-      help.textContent = "Vyberte senzor vytvořený integrací IDS JMK. Zastávku, linku a směr nastavíte v průvodci integrace. Karta zobrazí nejvýše tolik odjezdů, kolik poskytuje senzor.";
+      help.textContent = "Vyberte senzor vytvořený integrací IDS JMK. Zastávku, linku a směr nastavíte v průvodci integrace. Klepnutím na kartu otevřete větší detail. Počet odjezdů na kartě i v detailu je omezen daty senzoru.";
       help.style.cssText = "color:var(--secondary-text-color);font-size:14px;line-height:1.5";
       this.shadowRoot.append(this.form, help);
     }

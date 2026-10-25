@@ -88,6 +88,12 @@ Zastávku, linku a směr určuje vybraný senzor. Karta zobrazí nejvýše tolik
 
 *Skutečné karty vykreslené mimo HA s ukázkovými daty; okolní stránka není rozhraním HA. [Původ snímků](screenshots/README.md).*
 
+### Detail po klepnutí
+
+Klepnutím na odjezdovou kartu otevřete větší okno se stejným vzhledem a nastavením sloupců. V editoru nastavte zvlášť **Počet odjezdů na kartě** (`limit`) a **Počet odjezdů v detailu po klepnutí** (`detail_limit`, výchozí 12, rozsah 1–50). Například `limit: 3` a `detail_limit: 12` ponechá na dashboardu tři odjezdy a v detailu zobrazí až dvanáct. Skutečné maximum vždy určuje počet odjezdů poskytovaných senzorem.
+
+Delší seznam lze posouvat. Detail se průběžně aktualizuje a zavřete jej křížkem, klepnutím mimo okno nebo klávesou Escape. Kartu lze otevřít také klávesami Enter či mezerníkem. Není potřeba další doplněk ani samostatný senzor.
+
 ### Jak číst odjezdy
 
 Na obrázku je čas **14:00**. Linka **8** má plánovaný odjezd **14:02**, odhad zpoždění **+2 min** a odpočet **4 min**. Očekávaný čas tedy vychází na **14:04**; zpoždění už je v odpočtu zahrnuté.
@@ -119,6 +125,7 @@ Pro ruční YAML konfiguraci stačí:
 type: custom:ids-jmk-departures-card
 entity: sensor.ids_jmk_nebovidy_kostel
 limit: 6
+detail_limit: 12
 layout: modern # modern nebo compact
 highlight_minutes: 5 # 0 vypne zelené zvýraznění
 # title: Moje odjezdy
