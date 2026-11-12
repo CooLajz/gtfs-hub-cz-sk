@@ -3,7 +3,7 @@
 from collections import Counter
 from datetime import datetime, timedelta
 
-from .gtfs import TZ, iso
+from .gtfs import iso
 from .transport import transport_mode
 
 
@@ -48,12 +48,12 @@ def map_stops(timetable, selections):
 
 
 def map_vehicles(timetable, realtime, selections, enabled, now=None):
-    now = now or datetime.now(TZ)
+    now = now or datetime.now(timetable.tz)
     result = {
         "generated_at": now.isoformat(),
         "realtime_enabled": enabled,
         "stale": not realtime.fresh(realtime.snapshot.timestamp, now.timestamp()),
-        "updated_at": iso(realtime.snapshot.timestamp) if realtime.snapshot.timestamp else None,
+        "updated_at": iso(realtime.snapshot.timestamp, timetable.tz) if realtime.snapshot.timestamp else None,
         "vehicles": [],
     }
     if not enabled or result["stale"] or not selections:

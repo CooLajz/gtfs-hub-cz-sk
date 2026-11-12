@@ -4,18 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#111512" />
-    <title>Odjezdy · IDS JMK</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Odjezdy · GTFS Hub CZ/SK</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <header>
-      <a class="brand" href="/" aria-label="IDS JMK — úvod"
-        ><span class="brand-mark" aria-hidden="true"></span>IDS JMK</a
-      ><nav aria-label="Nástroje"><button id="open-statistics" class="quiet">Statistiky</button><a href="/docs" target="_blank" rel="noopener">API ↗</a></nav>
+      <a class="brand" href="/" aria-label="GTFS Hub CZ/SK — úvod"
+        ><span class="brand-mark" aria-hidden="true"></span>GTFS Hub CZ/SK</a
+      ><nav aria-label="Nástroje"><button id="open-statistics" class="quiet" disabled>Statistiky</button><a href="/docs" target="_blank" rel="noopener">API ↗</a></nav>
     </header>
     <main>
       <h1>Odjezdy</h1>
       <section aria-label="Výběr zastávky">
+        <div class="source-picker">
+          <label for="source">Oblast</label>
+          <select id="source">
+            <option value="idsjmk">IDS JMK</option>
+          </select>
+        </div>
         <label for="search">Zastávka</label>
         <div class="search-wrap">
           <svg
@@ -33,7 +40,7 @@
             id="search"
             type="search"
             autocomplete="off"
-            placeholder="Hledejte zastávku, třeba Hlavní nádraží…"
+            placeholder="Zadejte název zastávky…"
             aria-controls="results"
             aria-expanded="false"
           />
@@ -127,14 +134,15 @@
     </main>
     <footer>
       <a
-        href="https://www.idsjmk.cz/a/kontakty.html"
+        id="data-attribution"
+        hidden
         target="_blank"
         rel="noopener"
-        >Data: KORDIS JMK · CC BY 4.0</a
+        ></a
       ><span
         >Nezávislý projekt ·
         <a
-          href="https://github.com/CooLajz/IDS-JMK"
+          href="https://github.com/CooLajz/gtfs-hub-cz-sk"
           target="_blank"
           rel="noopener"
           >GitHub ↗</a
@@ -207,14 +215,14 @@
         <button id="close-ha">Zavřít</button>
       </div>
       <p>
-        Integrace IDS JMK nabídne nastavení serveru a výběr zastávky v průvodci.
+        Integrace GTFS Hub CZ/SK nabídne nastavení serveru a výběr zastávky v průvodci.
         Níže je alternativní REST senzor a karta flex-table-card.
       </p>
       <details>
         <summary>Jak nainstalovat integraci</summary>
         <p>
           Zkopírujte složku
-          <code>custom_components/ids_jmk</code> z projektu do složky
+          <code>custom_components/gtfs_hub</code> z projektu do složky
           <code>config/custom_components</code> svého Home Assistantu a
           restartujte ho.
         </p>

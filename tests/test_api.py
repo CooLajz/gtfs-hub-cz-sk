@@ -12,10 +12,12 @@ from api.gtfs import TZ, Timetable, normalize_stop, seconds, service_epoch
 from api.main import create_app
 from api.realtime import Realtime, Snapshot
 
+JMK_API = "/api/v1/sources/idsjmk"
 
-def archive(path, invalid=False):
+
+def archive(path, invalid=False, *, timezone="Europe/Prague", stop_name="Nádraží", frequencies=None):
     files = {
-        "agency.txt": [["agency_timezone"], ["Europe/Prague"]],
+        "agency.txt": [["agency_timezone"], [timezone]],
         "stops.txt": [
             [
                 "stop_id",
@@ -26,8 +28,8 @@ def archive(path, invalid=False):
                 "location_type",
                 "platform_code",
             ],
-            ["P", "Nádraží", 49, 16, "", 1, ""],
-            ["A", "Nádraží", 49, 16, "P", 0, "1"],
+            ["P", stop_name, 49, 16, "", 1, ""],
+            ["A", stop_name, 49, 16, "P", 0, "1"],
             ["B", "Náměstí", 49.01, 16.01, "", 0, ""],
             ["C", "Konečná", 49.02, 16.02, "", 0, ""],
         ],
@@ -73,6 +75,8 @@ def archive(path, invalid=False):
         ],
         "calendar_dates.txt": [["service_id", "date", "exception_type"], ["daily", "20261012", 2]],
     }
+    if frequencies is not None:
+        files["frequencies.txt"] = frequencies
     if invalid:
         files.pop("trips.txt")
     with zipfile.ZipFile(path, "w") as z:
@@ -266,16 +270,16 @@ def test_api_readiness_missing_ids_and_bounds(tmp_path):
     with TestClient(app) as client:
         assert client.get("/health/live").status_code == 200
         assert client.get("/health/ready").status_code == 503
-        assert client.get("/api/v1/stops").status_code == 503
+        assert client.get(f"{JMK_API}/stops").status_code == 503
         app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
         assert client.get("/health/ready").status_code == 200
-        assert client.get("/api/v1/stops/nope").status_code == 404
-        assert client.get("/api/v1/stops/P/departures?limit=99999").status_code == 422
-        assert client.get("/api/v1/trips/T?service_date=2026-99-99").status_code == 422
-        assert client.get("/api/v1/stops?query=nadrazi").json()["stops"][0]["id"] == "P"
-        assert client.get("/api/v1/trips/T?service_date=2026-10-11").json()["active"] is True
-        assert client.get("/api/v1/trips/T?service_date=2026-10-12").json()["active"] is False
-        assert client.get("/api/v1/status").json()["instance_id"]
+        assert client.get(f"{JMK_API}/stops/nope").status_code == 404
+        assert client.get(f"{JMK_API}/stops/P/departures?limit=99999").status_code == 422
+        assert client.get(f"{JMK_API}/trips/T?service_date=2026-99-99").status_code == 422
+        assert client.get(f"{JMK_API}/stops?query=nadrazi").json()["stops"][0]["id"] == "P"
+        assert client.get(f"{JMK_API}/trips/T?service_date=2026-10-11").json()["active"] is True
+        assert client.get(f"{JMK_API}/trips/T?service_date=2026-10-12").json()["active"] is False
+        assert client.get(f"{JMK_API}/status").json()["instance_id"]
 
 
 def test_implausible_vehicle_position_is_not_mapped(monkeypatch):
@@ -392,8 +396,8 @@ def test_previous_api_schema_and_bounds(tmp_path):
     with TestClient(app) as client:
         app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
         for value in (-1, 11):
-            assert client.get(f"/api/v1/stops/P/departures?previous_limit={value}").status_code == 422
-        response = client.get("/api/v1/stops/P/departures?previous_limit=1")
+            assert client.get(f"{JMK_API}/stops/P/departures?previous_limit={value}").status_code == 422
+        response = client.get(f"{JMK_API}/stops/P/departures?previous_limit=1")
         assert response.status_code == 200
         data = response.json()
         assert "previous_departures" in data
@@ -449,9 +453,9 @@ def test_source_outage_keeps_imported_schedule(tmp_path, monkeypatch):
     app = create_app(Settings(data_dir=tmp_path / "app", download_enabled=True, realtime_enabled=True))
     app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
     with TestClient(app) as client:
-        client.get("/api/v1/vehicles")  # Realtime starts only on demand.
+        client.get(f"{JMK_API}/vehicles")  # Realtime starts only on demand.
         for _ in range(100):
-            status = client.get("/api/v1/status").json()
+            status = client.get(f"{JMK_API}/status").json()
             if status["gtfs_error"] and status["realtime_error"]:
                 break
             time.sleep(0.01)
@@ -459,7 +463,7 @@ def test_source_outage_keeps_imported_schedule(tmp_path, monkeypatch):
         assert status["realtime_error"] == "HTTPStatusError"
         assert status["ready"] and status["realtime"]["stale"]
         assert client.get("/health/ready").status_code == 200
-        assert client.get("/api/v1/stops?query=nadrazi").json()["stops"][0]["id"] == "P"
+        assert client.get(f"{JMK_API}/stops?query=nadrazi").json()["stops"][0]["id"] == "P"
 
 
 @pytest.mark.parametrize("status,label", [
@@ -576,13 +580,13 @@ def test_transport_fields_survive_api_serialization(tmp_path, monkeypatch):
     app = create_app(Settings(data_dir=tmp_path / "app", download_enabled=False, realtime_enabled=True))
     with TestClient(app) as client:
         app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
-        board_response = client.get("/api/v1/stops/P/departures?previous_limit=1").json()
+        board_response = client.get(f"{JMK_API}/stops/P/departures?previous_limit=1").json()
         rows = board_response["departures"] + board_response["previous_departures"]
         assert rows
         for row in rows:
             assert row["route_type"] == 3
             assert row["transport_mode"] == "bus"
-        trip = client.get("/api/v1/trips/T?service_date=2026-10-11").json()
+        trip = client.get(f"{JMK_API}/trips/T?service_date=2026-10-11").json()
         assert trip["route_type"] == 3 and trip["transport_mode"] == "bus"
         schema = client.get("/openapi.json").json()["components"]["schemas"]["Departure"]
         assert "route_type" in schema["required"]
@@ -634,19 +638,19 @@ def test_map_previous_service_day_and_calendar(timetable):
 def test_map_api_contract(tmp_path):
     app = create_app(Settings(data_dir=tmp_path / "app", download_enabled=False, realtime_enabled=False))
     with TestClient(app) as client:
-        assert client.get("/api/v1/map/routes").status_code == 503
+        assert client.get(f"{JMK_API}/map/routes").status_code == 503
         app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
-        assert client.get("/api/v1/map/routes").json()["routes"][0]["id"] == "R"
+        assert client.get(f"{JMK_API}/map/routes").json()["routes"][0]["id"] == "R"
         selection = {"route_id": "R", "direction": "*"}
-        data = client.post("/api/v1/map/vehicles", json=[selection]).json()
+        data = client.post(f"{JMK_API}/map/vehicles", json=[selection]).json()
         assert data["realtime_enabled"] is False
         assert data["vehicles"] == []
-        stops = client.post("/api/v1/map/stops", json=[selection]).json()["stops"]
+        stops = client.post(f"{JMK_API}/map/stops", json=[selection]).json()["stops"]
         assert {s["stop_id"] for s in stops} == {"A", "B", "C"}
-        assert client.post("/api/v1/map/stops", json=[]).json() == {"stops": []}
-        assert client.post("/api/v1/map/stops", json=[selection] * 21).status_code == 422
-        assert client.post("/api/v1/map/vehicles", json=[selection] * 21).status_code == 422
-        assert client.post("/api/v1/map/vehicles", json=[{"route_id": ""}]).status_code == 422
+        assert client.post(f"{JMK_API}/map/stops", json=[]).json() == {"stops": []}
+        assert client.post(f"{JMK_API}/map/stops", json=[selection] * 21).status_code == 422
+        assert client.post(f"{JMK_API}/map/vehicles", json=[selection] * 21).status_code == 422
+        assert client.post(f"{JMK_API}/map/vehicles", json=[{"route_id": ""}]).status_code == 422
 
 
 def test_map_stops_include_all_variants_without_live_vehicles(timetable):
@@ -682,31 +686,35 @@ def test_schedule_only_requests_never_wake_downloader(tmp_path, monkeypatch, ser
     app.state.timetable.import_zip(archive(tmp_path / 'feed.zip'))
     with TestClient(app) as client:
         for path in (
-            '/health/live', '/health/ready', '/api/v1/status', '/api/v1/statistics',
-            '/api/v1/statistics/cumulative', '/api/v1/stops', '/api/v1/stops/P',
-            '/api/v1/map/routes', '/api/v1/stops/P/departures?realtime=false',
-            '/api/v1/trips/T?service_date=2026-10-11&realtime=false',
-            '/api/v1/vehicles?realtime=false',
+            '/health/live', '/health/ready', f'{JMK_API}/status', f'{JMK_API}/statistics',
+            f'{JMK_API}/statistics/cumulative', f'{JMK_API}/stops', f'{JMK_API}/stops/P',
+            f'{JMK_API}/map/routes', f'{JMK_API}/stops/P/departures?realtime=false',
+            f'{JMK_API}/trips/T?service_date=2026-10-11&realtime=false',
+            f'{JMK_API}/vehicles?realtime=false',
         ):
             assert client.get(path).status_code == 200
-        assert client.post('/api/v1/map/stops', json=[{'route_id': 'R'}]).status_code == 200
-        assert client.post('/api/v1/map/vehicles?realtime=false', json=[{'route_id': 'R'}]).status_code == 200
-        assert client.post('/api/v1/map/vehicles', json=[]).status_code == 200
-        assert client.get('/api/v1/stops/missing/departures').status_code == 404
-        assert client.get('/api/v1/stops/P/departures?realtime=invalid').status_code == 422
-        assert client.get('/api/v1/trips/T?service_date=2026-10-12').status_code == 200  # No service.
+        assert client.post(f'{JMK_API}/map/stops', json=[{'route_id': 'R'}]).status_code == 200
+        response = client.post(
+            f'{JMK_API}/map/vehicles', params={'realtime': 'false'}, json=[{'route_id': 'R'}]
+        )
+        assert response.status_code == 200
+        assert client.post(f'{JMK_API}/map/vehicles', json=[]).status_code == 200
+        assert client.get(f'{JMK_API}/stops/missing/departures').status_code == 404
+        assert client.get(f'{JMK_API}/stops/P/departures?realtime=invalid').status_code == 422
+        assert client.get(f'{JMK_API}/trips/T?service_date=2026-10-12').status_code == 200  # No service.
         if not server_realtime:
-            assert client.get('/api/v1/stops/P/departures?realtime=true').json()['realtime_enabled'] is False
+            board = client.get(f'{JMK_API}/stops/P/departures?realtime=true').json()
+            assert board['realtime_enabled'] is False
         assert app.state.realtime_demand.last_demand is None
         assert [call.args[1] for call in update.await_args_list] == ['gtfs']
 
 
 @pytest.mark.parametrize('path,payload', [
-    ('/api/v1/stops/P/departures?realtime=true', None),
-    ('/api/v1/stops/P/departures', None),  # Existing clients keep requesting realtime.
-    ('/api/v1/trips/T?service_date=2026-10-11&realtime=true', None),
-    ('/api/v1/vehicles?realtime=true', None),
-    ('/api/v1/map/vehicles?realtime=true', [{'route_id': 'R'}]),
+    (f'{JMK_API}/stops/P/departures?realtime=true', None),
+    (f'{JMK_API}/stops/P/departures', None),  # Existing clients keep requesting realtime.
+    (f'{JMK_API}/trips/T?service_date=2026-10-11&realtime=true', None),
+    (f'{JMK_API}/vehicles?realtime=true', None),
+    (f'{JMK_API}/map/vehicles?realtime=true', [{'route_id': 'R'}]),
 ])
 def test_realtime_endpoints_wake_one_shared_download(tmp_path, monkeypatch, path, payload):
     from unittest.mock import AsyncMock
@@ -718,14 +726,14 @@ def test_realtime_endpoints_wake_one_shared_download(tmp_path, monkeypatch, path
     app = create_app(Settings(data_dir=tmp_path / 'app', realtime_enabled=True))
     app.state.timetable.import_zip(archive(tmp_path / 'feed.zip'))
     with TestClient(app) as client:
-        assert client.get('/api/v1/status').json()['realtime']['download_state'] == 'idle'
+        assert client.get(f'{JMK_API}/status').json()['realtime']['download_state'] == 'idle'
         response = client.get(path) if payload is None else client.post(path, json=payload)
         assert response.status_code == 200
-        assert client.get('/api/v1/status').json()['realtime']['download_state'] == 'active'
+        assert client.get(f'{JMK_API}/status').json()['realtime']['download_state'] == 'active'
         stamp = app.state.realtime_demand.last_demand
-        client.get('/api/v1/stops/P/departures?realtime=false')
+        client.get(f'{JMK_API}/stops/P/departures?realtime=false')
         assert app.state.realtime_demand.last_demand == stamp
-        client.get('/api/v1/vehicles')
+        client.get(f'{JMK_API}/vehicles')
         assert [call.args[1] for call in update.await_args_list].count('realtime') == 1
 
 
@@ -753,10 +761,10 @@ def test_opt_out_ignores_warm_cache_and_recomputes_departures(tmp_path, monkeypa
     stop.departure.delay = 300
     app.state.realtime.ingest(feed.SerializeToString())
     with TestClient(app) as client:
-        rt = client.get('/api/v1/stops/P/departures?previous_limit=1').json()
+        rt = client.get(f'{JMK_API}/stops/P/departures?previous_limit=1').json()
         assert rt['departures'][0]['trip_id'] == 'T'
         assert rt['departures'][0]['delay_seconds'] == 300
-        plain = client.get('/api/v1/stops/P/departures?realtime=false&previous_limit=1').json()
+        plain = client.get(f'{JMK_API}/stops/P/departures?realtime=false&previous_limit=1').json()
         assert plain['realtime_enabled'] is False
         assert plain['departures'][0]['trip_id'] == 'N'
         assert plain['previous_departures'][0]['trip_id'] == 'T'
@@ -768,14 +776,14 @@ def test_opt_out_ignores_warm_cache_and_recomputes_departures(tmp_path, monkeypa
             assert not {'delay_seconds', 'cancelled', 'estimated_departure', 'vehicle_id',
                         'has_vehicle_position', 'realtime_updated_at'} & row.keys()
         assert 'vehicles' not in client.get(
-            '/api/v1/trips/T?service_date=2026-10-11&realtime=false'
+            f'{JMK_API}/trips/T?service_date=2026-10-11&realtime=false'
         ).json()
-        vehicles = client.get('/api/v1/vehicles?realtime=false').json()
+        vehicles = client.get(f'{JMK_API}/vehicles?realtime=false').json()
         assert vehicles == {'realtime_enabled': False, 'vehicles': []}
-        mapped = client.post('/api/v1/map/vehicles?realtime=false', json=[{'route_id': 'R'}]).json()
+        mapped = client.post(f'{JMK_API}/map/vehicles?realtime=false', json=[{'route_id': 'R'}]).json()
         assert mapped['vehicles'] == [] and mapped['updated_at'] is None
         # Opting out must not purge data used by another client.
-        assert client.get('/api/v1/stops/P/departures').json()['departures'][0]['delay_seconds'] == 300
+        assert client.get(f'{JMK_API}/stops/P/departures').json()['departures'][0]['delay_seconds'] == 300
 
 
 def test_irrelevant_trip_and_map_queries_do_not_extend_downloads(tmp_path, monkeypatch):
@@ -787,12 +795,12 @@ def test_irrelevant_trip_and_map_queries_do_not_extend_downloads(tmp_path, monke
     app = create_app(Settings(data_dir=tmp_path / 'app', realtime_enabled=True))
     app.state.timetable.import_zip(archive(tmp_path / 'feed.zip'))
     with TestClient(app) as client:
-        for path in ('/api/v1/vehicles?trip_id=missing',
-                     '/api/v1/trips/T?service_date=2026-10-11',
-                     '/api/v1/trips/T?service_date=2026-10-14'):
+        for path in (f'{JMK_API}/vehicles?trip_id=missing',
+                     f'{JMK_API}/trips/T?service_date=2026-10-11',
+                     f'{JMK_API}/trips/T?service_date=2026-10-14'):
             assert client.get(path).status_code == 200
         for selection in ({'route_id': 'missing'}, {'route_id': 'R', 'direction': 'missing'}):
-            assert client.post('/api/v1/map/vehicles', json=[selection]).json()['vehicles'] == []
+            assert client.post(f'{JMK_API}/map/vehicles', json=[selection]).json()['vehicles'] == []
         assert app.state.realtime_demand.last_demand is None
         assert [call.args[1] for call in update.await_args_list] == ['gtfs']
 
@@ -813,7 +821,7 @@ def test_board_uses_one_snapshot_if_feed_changes_during_response(tmp_path, monke
 
     monkeypatch.setattr(app.state.timetable, 'departures', replace_snapshot)
     with TestClient(app) as client:
-        data = client.get('/api/v1/stops/P/departures').json()
+        data = client.get(f'{JMK_API}/stops/P/departures').json()
         assert not data['realtime_stale'] and not data['alerts_stale']
         assert data['alerts_updated_at'] is not None
         assert app.state.realtime.snapshot.timestamp == 0
@@ -878,7 +886,7 @@ def test_concurrent_http_clients_share_one_upstream_refresh(tmp_path, monkeypatc
         async with app.router.lifespan_context(app):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as c:
                 results = await asyncio.gather(*(
-                    c.get('/api/v1/vehicles' + ('?realtime=false' if i % 2 else '')) for i in range(40)
+                    c.get(f'{JMK_API}/vehicles' + ('?realtime=false' if i % 2 else '')) for i in range(40)
                 ))
                 assert all(r.status_code == 200 for r in results)
                 assert calls.count('realtime') == 1
@@ -906,9 +914,9 @@ def test_restart_does_not_bypass_upstream_retry_after(tmp_path, monkeypatch):
     update = AsyncMock()
     monkeypatch.setattr('api.main.SourceDownloader.update', update)
     with TestClient(app) as client:
-        assert client.get('/api/v1/vehicles').status_code == 200
-        assert client.get('/api/v1/stops/P/departures').status_code == 200
-        status = client.get('/api/v1/status').json()
+        assert client.get(f'{JMK_API}/vehicles').status_code == 200
+        assert client.get(f'{JMK_API}/stops/P/departures').status_code == 200
+        status = client.get(f'{JMK_API}/status').json()
         assert isinstance(status['downloads']['realtime']['next_check_at'], str)
         assert status['downloads']['realtime']['consecutive_errors'] == 1
         assert status['gtfs_error'] == status['realtime_error'] == 'HTTPStatusError'
@@ -935,7 +943,7 @@ def test_invalid_vehicle_timestamp_is_skipped_without_breaking_api(tmp_path, bad
         entity.vehicle.position.longitude = 16
     app.state.realtime.ingest(feed.SerializeToString())
     with TestClient(app) as client:
-        response = client.get('/api/v1/vehicles')
+        response = client.get(f'{JMK_API}/vehicles')
         assert response.status_code == 200
         assert [v['id'] for v in response.json()['vehicles']] == ['good']
     assert ('T', '') not in app.state.realtime.snapshot.vehicles
@@ -948,3 +956,50 @@ def test_conflicting_vehicle_stop_cannot_produce_delay(timetable):
     row = board(timetable, stop='B', now=now.isoformat(), rt=rt)[0]
     assert row['source'] == 'schedule'
     assert row['delay_seconds'] is None
+
+
+def test_sources_keep_timetables_and_statistics_separate(tmp_path):
+    app = create_app(Settings(
+        data_dir=tmp_path / "data",
+        download_enabled=False,
+        bratislava_enabled=True,
+        realtime_enabled=True,
+    ))
+    bratislava_api = "/api/v1/sources/bratislava"
+    header = ["trip_id", "start_time", "end_time", "headway_secs"]
+    app.state.timetable.import_zip(archive(tmp_path / "jmk.zip"))
+    timetable = app.state.sources["bratislava"].timetable
+    bratislava_feed = archive(
+        tmp_path / "bratislava.zip", timezone="Europe/Bratislava",
+        stop_name="Hlavná stanica", frequencies=[header],
+    )
+
+    with TestClient(app) as client:
+        assert client.get("/health/ready").status_code == 200
+        assert client.get(f"{bratislava_api}/stops").status_code == 503
+        assert client.get(f"{JMK_API}/stops/P").json()["name"] == "Nádraží"
+        assert timetable.import_zip(bratislava_feed)
+        sources = {source["id"]: source for source in client.get("/api/v1/sources").json()["sources"]}
+        assert sources["idsjmk"]["ready"] and sources["bratislava"]["ready"]
+        assert sources["idsjmk"]["realtime_enabled"] is True
+        assert sources["bratislava"]["realtime_enabled"] is False
+        assert sources["bratislava"]["timezone"] == "Europe/Bratislava"
+        assert client.get(f"{bratislava_api}/stops/P").json()["name"] == "Hlavná stanica"
+        assert client.get(f"{bratislava_api}/stops?query=hlavna").json()["stops"][0]["id"] == "P"
+        trip = client.get(f"{bratislava_api}/trips/T", params={"service_date": "2026-10-11"}).json()
+        assert trip["active"] and trip["realtime_enabled"] is False
+        assert client.get(f"{JMK_API}/status").json()["instance_id"] != (
+            client.get(f"{bratislava_api}/status").json()["instance_id"]
+        )
+        stats = client.get(f"{bratislava_api}/statistics").json()
+        assert stats["timezone"] == "Europe/Bratislava"
+        assert stats["totals"]["api"]["requests"] == 5
+        assert client.get("/api/v1/stops").status_code == 404
+
+    interval_feed = archive(
+        tmp_path / "intervals.zip", timezone="Europe/Bratislava",
+        frequencies=[header, ["T", "06:00:00", "08:00:00", 600]],
+    )
+    with pytest.raises(ValueError, match="Intervalové jízdní řády"):
+        timetable.import_zip(interval_feed)
+    assert timetable.search("Hlavná stanica")

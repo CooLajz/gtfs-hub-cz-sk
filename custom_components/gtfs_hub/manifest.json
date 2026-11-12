@@ -1,0 +1,13 @@
+{
+  "domain": "gtfs_hub",
+  "name": "GTFS Hub CZ/SK",
+  "codeowners": ["@CooLajz"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "websocket_api"],
+  "documentation": "https://github.com/CooLajz/gtfs-hub-cz-sk/blob/main/docs/home-assistant.md",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/CooLajz/gtfs-hub-cz-sk/issues",
+  "requirements": [],
+  "version": "0.2.0"
+}

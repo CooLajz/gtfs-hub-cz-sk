@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-const source = await readFile(new URL('../custom_components/ids_jmk/www/board-visibility.js', import.meta.url));
+const source = await readFile(new URL('../custom_components/gtfs_hub/www/board-visibility.js', import.meta.url));
 const { BoardVisibility } = await import(`data:text/javascript;base64,${source.toString('base64')}`);
 globalThis.document = {visibilityState:'visible', addEventListener(){}, removeEventListener(){}};
 globalThis.IntersectionObserver = class { constructor(cb){this.cb=cb;} observe(){} disconnect(){} };

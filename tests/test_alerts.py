@@ -13,6 +13,8 @@ from api.gtfs import TZ
 from api.main import create_app
 from api.realtime import Realtime
 
+JMK_API = "/api/v1/sources/idsjmk"
+
 
 def test_kordis_alert_markup_is_readable_and_formatted(timetable):
     f = feed()
@@ -155,13 +157,13 @@ def test_alerts_in_same_json_independent_of_departure_limit(tmp_path):
         message = feed()
         message.entity[0].alert.description_text.translation[0].text = "<p>Výluka <b>linky 501</b>.</p>"
         app.state.realtime.ingest(message.SerializeToString())
-        data = client.get("/api/v1/stops/A/departures?limit=1&horizon=1").json()
+        data = client.get(f"{JMK_API}/stops/A/departures?limit=1&horizon=1").json()
         assert data["realtime_enabled"]
         assert len(data["alerts"]) == 1
         assert data["alerts"][0]["description"] == "Výluka linky 501."
         assert data["alerts"][0]["description_html"] == "<p>Výluka <strong>linky 501</strong>.</p>"
         assert not data["alerts_stale"] and data["alerts_updated_at"]
-        assert client.get("/api/v1/stops/A/departures?line=8").json()["alerts"] == []
+        assert client.get(f"{JMK_API}/stops/A/departures?line=8").json()["alerts"] == []
 
 
 def test_disabled_realtime_omits_data_even_if_snapshot_is_present(tmp_path):
@@ -178,7 +180,7 @@ def test_disabled_realtime_omits_data_even_if_snapshot_is_present(tmp_path):
         update.trip.trip_id = "T"
         update.trip.schedule_relationship = pb.TripDescriptor.CANCELED
         app.state.realtime.ingest(f.SerializeToString())
-        data = client.get("/api/v1/stops/A/departures?horizon=2880&previous_limit=1").json()
+        data = client.get(f"{JMK_API}/stops/A/departures?horizon=2880&previous_limit=1").json()
         assert data["realtime_enabled"] is False
         assert not {"alerts", "alerts_stale", "alerts_updated_at", "realtime_stale"} & data.keys()
         assert data["departures"]
@@ -195,11 +197,11 @@ def test_disabled_realtime_omits_data_even_if_snapshot_is_present(tmp_path):
                 }
                 & d.keys()
             )
-        trip = client.get("/api/v1/trips/T?service_date=2026-10-11").json()
+        trip = client.get(f"{JMK_API}/trips/T?service_date=2026-10-11").json()
         assert trip["realtime_enabled"] is False and "vehicles" not in trip
         assert trip["stops"]
-        assert client.get("/api/v1/vehicles").json() == {"realtime_enabled": False, "vehicles": []}
-        assert client.get("/api/v1/status").json()["realtime"] == {"enabled": False}
+        assert client.get(f"{JMK_API}/vehicles").json() == {"realtime_enabled": False, "vehicles": []}
+        assert client.get(f"{JMK_API}/status").json()["realtime"] == {"enabled": False}
 
 
 def test_disabled_realtime_does_not_download_but_gtfs_does(tmp_path, monkeypatch):

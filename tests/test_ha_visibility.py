@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("homeassistant")
 from homeassistant.core import HomeAssistant  # noqa: E402
 
-from custom_components.ids_jmk.coordinator import BoardCoordinator  # noqa: E402
+from custom_components.gtfs_hub.coordinator import BoardCoordinator  # noqa: E402
 
 
 def test_polling_leases_manual_refresh_and_modes(tmp_path):
@@ -55,17 +55,17 @@ def test_polling_leases_manual_refresh_and_modes(tmp_path):
 
 
 def test_visibility_validates_permissions_and_releases_only_own_lease():
-    from custom_components.ids_jmk.board_visibility import visibility
+    from custom_components.gtfs_hub.board_visibility import visibility
 
     board = Mock(subentry=SimpleNamespace(unique_id="board"), leases={})
-    entity = SimpleNamespace(config_entry_id="source", config_subentry_id="b", platform="ids_jmk",
+    entity = SimpleNamespace(config_entry_id="source", config_subentry_id="b", platform="gtfs_hub",
                              disabled_by=None, unique_id="board_departures")
-    hass = SimpleNamespace(data={"ids_jmk": {"source": {"boards": {"b": board}}}})
+    hass = SimpleNamespace(data={"gtfs_hub": {"source": {"boards": {"b": board}}}})
     connection = Mock()
     connection.user.permissions.check_entity.return_value = False
-    msg = {"id": 1, "type": "ids_jmk/board_visibility", "client_id": "card", "visible": True,
+    msg = {"id": 1, "type": "gtfs_hub/board_visibility", "client_id": "card", "visible": True,
            "entity_ids": ["sensor.board"]}
-    with patch("custom_components.ids_jmk.board_visibility.er.async_get") as registry:
+    with patch("custom_components.gtfs_hub.board_visibility.er.async_get") as registry:
         registry.return_value.async_get.return_value = entity
         visibility(hass, connection, msg)
         connection.send_error.assert_called_once()
@@ -80,8 +80,8 @@ def test_visibility_validates_permissions_and_releases_only_own_lease():
 
 
 def test_switch_persists_mode_without_reloading_other_boards(tmp_path):
-    from custom_components.ids_jmk import async_reload_entry, async_setup_entry, async_unload_entry
-    from custom_components.ids_jmk.switch import ContinuousUpdatesSwitch
+    from custom_components.gtfs_hub import async_reload_entry, async_setup_entry, async_unload_entry
+    from custom_components.gtfs_hub.switch import ContinuousUpdatesSwitch
 
     async def run():
         hass = HomeAssistant(str(tmp_path))
@@ -93,13 +93,13 @@ def test_switch_persists_mode_without_reloading_other_boards(tmp_path):
                               data={"stop_id": "stop", "realtime": False})
         entry = Mock(entry_id="source", title="Source", pref_disable_polling=False,
                      data={"base_url": "http://source.test", "instance_id": "source"}, subentries={"b": sub})
-        with patch("custom_components.ids_jmk.async_get_clientsession"), \
-             patch("custom_components.ids_jmk.Client") as client:
+        with patch("custom_components.gtfs_hub.async_get_clientsession"), \
+             patch("custom_components.gtfs_hub.Client") as client:
             client.return_value.statistics = AsyncMock(return_value={"lifetime": {}})
             client.return_value.departures = AsyncMock(return_value={"departures": []})
             await async_setup_entry(hass, entry)
             client.return_value.departures.assert_not_awaited()
-            board = hass.data["ids_jmk"]["source"]["boards"]["b"]
+            board = hass.data["gtfs_hub"]["source"]["boards"]["b"]
             switch = ContinuousUpdatesSwitch(board, entry)
             switch.hass = hass
             switch.async_write_ha_state = Mock()

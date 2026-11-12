@@ -2,7 +2,7 @@
 
 [← Rozcestník](../README.md) · [Uživatelský návod HA](home-assistant.md) · [Vývoj](development.md)
 
-Tato část je určena správcům Dockeru a samostatného serveru. Pro Home Assistant OS použijte také [návod aplikace IDS JMK Parser](../home-assistant/ids_jmk/DOCS.md).
+Tato část je určena správcům Dockeru a samostatného serveru. Pro Home Assistant OS použijte také [návod aplikace GTFS Hub CZ/SK](../home-assistant/gtfs_hub/DOCS.md).
 
 ## Obsah
 
@@ -27,13 +27,13 @@ Pro instalaci vydané verze použijte v Portaineru **Stacks → Add stack → We
 
 V prostředí Stacku nastavte `BIND_IP` na konkrétní interní IP Docker serveru, dále `API_PORT` a případně `WEB_PORT`. Výchozí vazba `127.0.0.1` zpřístupní porty jen na samotném serveru. Pro přístup z LAN je nutné `BIND_IP` změnit. Na webovém portu je dostupné také API přes proxy, takže ho může použít i Home Assistant.
 
-Příklad proměnných je v [.env.example](../.env.example). Datový svazek `ids-data` uchovává jízdní řády a identitu serveru. Nemažte jej při aktualizaci. Nasazujte pouze jednu instanci API nad jedním svazkem a jeden proces Uvicornu; plánovač i realtime snapshot žijí v této instanci.
+Příklad proměnných je v [.env.example](../.env.example). Datový svazek `gtfs-hub-data` uchovává jízdní řády a identitu serveru. Nemažte jej při aktualizaci. Nasazujte pouze jednu instanci API nad jedním svazkem a jeden proces Uvicornu; plánovač i realtime snapshot žijí v této instanci.
 
 Služba v této verzi nemá vlastní přihlášení. Pro provoz mimo důvěryhodnou síť ji umístěte za odpovídajícím zabezpečením reverzní proxy. Prohlížeč používá API stejného původu, takže není potřeba povolovat plošné CORS.
 
 ### Použití interní sítě reverse proxy
 
-V Portaineru použijte `compose.proxy.yaml` a nastavte `PROXY_NETWORK` na existující Docker síť, ke které je připojená vaše proxy (výchozí `proxy`). V proxy nastavte upstream **HTTP**, host **`ids-jmk-web`**, port **`8080`**. Doménu a HTTPS certifikát spravuje reverse proxy.
+V Portaineru použijte `compose.proxy.yaml` a nastavte `PROXY_NETWORK` na existující Docker síť, ke které je připojená vaše proxy (výchozí `proxy`). V proxy nastavte upstream **HTTP**, host **`gtfs-hub-web`**, port **`8080`**. Doménu a HTTPS certifikát spravuje reverse proxy.
 
 Tento Stack nepublikuje žádné porty API ani webu na hostitele. Do společné sítě je připojen pouze web; API je dostupné přes jeho `/api/v1/` proxy. Web, API i `/docs` tedy používají jednu doménu. Případný vnější nestandardní HTTPS port generátor URL automaticky zachová. Pro více samostatných instalací v jedné proxy síti zvolte unikátní síťový alias webu.
 
@@ -47,9 +47,9 @@ docker compose -f compose.proxy.yaml -f compose.build.yaml up -d --build
 
 Po každém pushi do pracovní větve `develop` workflow **Kontroly** spustí testy a po jejich úspěchu publikuje tři vývojové obrazy pro Linux AMD64 a ARM64:
 
-- `ghcr.io/coolajz/ids-jmk-api:dev`
-- `ghcr.io/coolajz/ids-jmk-web:dev`
-- `ghcr.io/coolajz/ids-jmk-ha:dev` (parser pro HA OS)
+- `ghcr.io/coolajz/gtfs-hub-api:dev`
+- `ghcr.io/coolajz/gtfs-hub-web:dev`
+- `ghcr.io/coolajz/gtfs-hub-ha:dev` (parser pro HA OS)
 
 Tag `dev` označuje poslední publikovanou vývojovou verzi. Každý obraz dostane také tag `dev-<celý SHA commitu>` pro nasazení konkrétní revize. Nový push ruší starší probíhající běh kontrol pro stejnou větev; při rychlém sledu pushů se tedy publikuje nejnovější úspěšně dokončený běh. Publikování vývojových obrazů nemění stabilní tag `latest` ani vydané verze. Pull requesty a ostatní větve se pouze testují.
 
@@ -68,6 +68,7 @@ Samotná kontrola změn Gitu v Portaineru nezaručuje nasazení nového obrazu: 
 | Proměnná | Výchozí hodnota | Význam |
 | --- | --- | --- |
 | `DATA_DIR` | `data` (v obrazu `/data`) | Persistentní data |
+| `BRATISLAVA_ENABLED` | `false` | Zapne samostatný import plánovaných jízdních řádů MHD Bratislava |
 | `GTFS_URL` | Přímá adresa KORDIS níže | Zdroj jízdních řádů |
 | `REALTIME_ENABLED` | `false` | `true` zapne stahování realtime, odhady, polohy a upozornění |
 | `REALTIME_URL` | Přímá adresa KORDIS níže | Zdroj realtime |

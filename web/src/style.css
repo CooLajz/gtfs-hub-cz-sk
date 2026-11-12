@@ -741,3 +741,6 @@ header nav a { color:var(--muted); font-size:14px; }
   .stats-bin small { font-size:9px; }
   .stats-navigation button { padding:9px 10px; }
 }
+
+.source-picker { margin-bottom: 1rem; }
+.source-picker select { width: min(100%, 22rem); }

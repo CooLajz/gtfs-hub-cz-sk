@@ -18,8 +18,8 @@ globalThis.HTMLElement = class {
 };
 globalThis.customElements = { get: (name) => elements.get(name), define: (name, value) => elements.set(name, value) };
 globalThis.window = {};
-const helper = await readFile(new URL('../custom_components/ids_jmk/www/board-visibility.js', import.meta.url));
-const source = await readFile(new URL('../custom_components/ids_jmk/www/ids-jmk-departures-card.js', import.meta.url));
+const helper = await readFile(new URL('../custom_components/gtfs_hub/www/board-visibility.js', import.meta.url));
+const source = await readFile(new URL('../custom_components/gtfs_hub/www/gtfs-hub-departures-card.js', import.meta.url));
 const { departureView, isUpcoming, transportIcon, departureDay } = await import(`data:text/javascript;base64,${Buffer.from(source.toString().replace('./board-visibility.js', `data:text/javascript;base64,${helper.toString('base64')}`)).toString('base64')}`);
 const now = Date.parse('2026-10-11T18:00:00+02:00');
 const row = { scheduled_departure: '2026-10-11T18:03:00+02:00', departure_time: '2026-10-11T18:05:00+02:00', delay_seconds: 120 };
@@ -39,8 +39,8 @@ test('departed, midnight rollover and missing timestamps', () => {
   assert.equal(departureView({}, now).countdown, '—');
 });
 
-const Card = elements.get('ids-jmk-departures-card');
-const entity = 'sensor.ids_jmk_test';
+const Card = elements.get('gtfs-hub-departures-card');
+const entity = 'sensor.gtfs_hub_test';
 function render(state, config = {}) {
   const card = new Card();
   card.setConfig({ entity, ...config });

@@ -54,11 +54,11 @@ jobs:
       - run: docker compose -f compose.web.yaml -f compose.build.yaml build
       - run: docker compose -f compose.web.yaml -f compose.build.yaml up -d
       - name: Ověření prvního importu a webové proxy
-        run: python scripts/smoke.py --state /tmp/ids-jmk-smoke.json
+        run: python scripts/smoke.py --state /tmp/gtfs-hub-smoke.json
       - name: Ověření restartu a persistentních dat
         run: |
           docker compose -f compose.web.yaml restart api
-          python scripts/smoke.py --state /tmp/ids-jmk-smoke.json --verify-state
+          python scripts/smoke.py --state /tmp/gtfs-hub-smoke.json --verify-state
       - if: failure()
         run: docker compose -f compose.web.yaml logs --tail 100
       - if: always()
@@ -83,18 +83,18 @@ jobs:
           target: home-assistant
           platforms: linux/${{ matrix.arch }}
           load: true
-          tags: ids-jmk-ha:test
+          tags: gtfs-hub-ha:test
       - name: První start s datovým adresářem Supervisoru
         run: |
           mkdir -p /tmp/ids-ha-data
           python - <<'PYTEST'
           import json, pathlib
-          config = json.loads(pathlib.Path('home-assistant/ids_jmk/manifest.json').read_text())
+          config = json.loads(pathlib.Path('home-assistant/gtfs_hub/manifest.json').read_text())
           pathlib.Path('/tmp/ids-ha-data/options.json').write_text(json.dumps(config['options']))
           PYTEST
           chmod 600 /tmp/ids-ha-data/options.json
           docker run -d --name ids-ha --init --platform linux/${{ matrix.arch }} \
-            -p 127.0.0.1:18080:8080 -v /tmp/ids-ha-data:/data ids-jmk-ha:test
+            -p 127.0.0.1:18080:8080 -v /tmp/ids-ha-data:/data gtfs-hub-ha:test
           python scripts/smoke.py --api-only --url http://127.0.0.1:18080 --timeout 600 --state /tmp/ha-state.json
           test "$(stat -c %u /tmp/ids-ha-data/parser/instance-id)" = 10001
       - name: Restart a zachování identity
@@ -102,7 +102,7 @@ jobs:
           docker restart ids-ha
           python scripts/smoke.py --api-only --url http://127.0.0.1:18080 --timeout 600 --state /tmp/ha-state.json --verify-state
       - name: Velikost obrazu
-        run: docker image inspect ids-jmk-ha:test --format '{{.Size}}'
+        run: docker image inspect gtfs-hub-ha:test --format '{{.Size}}'
       - if: failure()
         run: docker logs --tail 100 ids-ha
       - if: always()
@@ -150,7 +150,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/coolajz/ids-jmk-${{ matrix.component }}
+          images: ghcr.io/coolajz/gtfs-hub-${{ matrix.component }}
           flavor: latest=false
           tags: |
             type=raw,value=dev

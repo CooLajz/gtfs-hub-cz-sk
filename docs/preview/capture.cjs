@@ -16,20 +16,20 @@ let browser;
   await page.goto("http://127.0.0.1:18765/docs/preview/");
   await page.waitForFunction(() =>
     document
-      .querySelector("ids-jmk-map-card")
+      .querySelector("gtfs-hub-map-card")
       ?.shadowRoot.querySelector(".status")
       ?.textContent.startsWith("2 vozidel"),
   );
   await page.waitForTimeout(2000);
-  await page.locator("ids-jmk-alerts-card summary").click();
+  await page.locator("gtfs-hub-alerts-card summary").click();
   await page.screenshot({
     path: "docs/screenshots/ha-dashboard.png",
     fullPage: true,
   });
-  await page.locator("ids-jmk-map-card .vehicle").first().click();
+  await page.locator("gtfs-hub-map-card .vehicle").first().click();
   await page.waitForFunction(() =>
     document
-      .querySelector("ids-jmk-map-card")
+      .querySelector("gtfs-hub-map-card")
       .shadowRoot.querySelector(".detail")
       .textContent.includes("Česká"),
   );
@@ -44,10 +44,10 @@ let browser;
     .screenshot({ path: "docs/screenshots/ha-map-detail.png" });
   await page.goto("http://127.0.0.1:18765/docs/preview/?dark");
   await page.setViewportSize({ width: 430, height: 1000 });
-  await page.locator("ids-jmk-departures-card").first().waitFor();
+  await page.locator("gtfs-hub-departures-card").first().waitFor();
   await page.waitForFunction(() =>
     document
-      .querySelector("ids-jmk-map-card")
+      .querySelector("gtfs-hub-map-card")
       ?.shadowRoot.querySelector(".status")
       ?.textContent.startsWith("2 vozidel"),
   );
@@ -73,6 +73,11 @@ let browser;
   await page.setViewportSize({ width: 1200, height: 1000 });
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/sources") {
+      return route.fulfill({ json: { sources: [{
+        id: "idsjmk", name: "IDS JMK", timezone: "Europe/Prague", ready: true, realtime_enabled: true,
+      }] } });
+    }
     const stop = {
       id: "demo",
       name: "Brno, hlavní nádraží",

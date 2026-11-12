@@ -1,4 +1,4 @@
-const headers = { "X-IDS-JMK-Client": "web" };
+const headers = { "X-GTFS-Hub-Client": "web" };
 const number = (v) => new Intl.NumberFormat("cs-CZ").format(v || 0);
 function bytes(v) {
   if (!v) return "0 B";
@@ -6,13 +6,6 @@ function bytes(v) {
   const i = Math.min(4, Math.floor(Math.log(v) / Math.log(1000)));
   return `${new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 1 }).format(v / 1000 ** i)} ${units[i]}`;
 }
-const stamp = (v) =>
-  v
-    ? new Date(v).toLocaleString("cs-CZ", {
-        timeZone: "Europe/Prague",
-        hour12: false,
-      })
-    : "Zatím nestaženo";
 const el = (tag, text, cls) => {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -24,12 +17,15 @@ const sourceNames = {
   realtime: "Realtime",
   api: "Externí požadavky API",
 };
-const pragueDay = () =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(
-    new Date(),
-  );
-
-export function setupStatistics() {
+export function setupStatistics(apiPrefix, timeZone) {
+  const stamp = (v) =>
+    v
+      ? new Date(v).toLocaleString("cs-CZ", {
+          timeZone,
+          hour12: false,
+        })
+      : "Zatím nestaženo";
+  const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone }).format(new Date());
   const summary = document.getElementById("source-summary");
   const dialog = document.getElementById("statistics-dialog");
   const period = document.getElementById("stats-period");
@@ -41,7 +37,7 @@ export function setupStatistics() {
   let data,
     sequence = 0,
     loading = false;
-  date.value = pragueDay();
+  date.value = today();
 
   function sourceSummary(sources) {
     summary.replaceChildren();
@@ -70,7 +66,7 @@ export function setupStatistics() {
   async function status() {
     if (document.hidden || dialog.open) return;
     try {
-      const response = await fetch("/api/v1/status", {
+      const response = await fetch(`${apiPrefix}/status`, {
         headers,
         cache: "no-store",
         signal: AbortSignal.timeout(15000),
@@ -80,7 +76,7 @@ export function setupStatistics() {
       if (result.downloads) sourceSummary(result.downloads);
       else
         summary.textContent =
-          "Pro přehled stahování aktualizujte server IDS JMK.";
+          "Pro přehled stahování aktualizujte server GTFS Hub CZ/SK.";
     } catch {
       summary.textContent = "Přehled stahování nyní není dostupný.";
     }
@@ -98,14 +94,14 @@ export function setupStatistics() {
     content.replaceChildren();
     const start = new Date(data.start);
     const range = start.toLocaleDateString("cs-CZ", {
-      timeZone: "Europe/Prague",
+      timeZone,
       year: "numeric",
       ...(data.period !== "year" ? { month: "long" } : {}),
       ...(data.period === "day" ? { day: "numeric" } : {}),
     });
     document.getElementById("stats-range").textContent = range;
     document.getElementById("stats-since").textContent =
-      `Měření od ${stamp(data.tracking_since)} · Europe/Prague · obnoveno ${stamp(data.generated_at)}`;
+      `Měření od ${stamp(data.tracking_since)} · ${timeZone} · obnoveno ${stamp(data.generated_at)}`;
     sourceSummary(data.sources);
     for (const source of ["gtfs", "realtime", "api"]) {
       const panel = el("section", undefined, "stats-panel");
@@ -344,13 +340,13 @@ export function setupStatistics() {
     content.setAttribute("aria-busy", "true");
     try {
       const response = await fetch(
-        `/api/v1/statistics?${new URLSearchParams({ period: selectedPeriod, date: date.value })}`,
+        `${apiPrefix}/statistics?${new URLSearchParams({ period: selectedPeriod, date: date.value })}`,
         { headers, cache: "no-store", signal: AbortSignal.timeout(15000) },
       );
       if (!response.ok)
         throw new Error(
           response.status === 404
-            ? "Pro statistiky aktualizujte server IDS JMK."
+            ? "Pro statistiky aktualizujte server GTFS Hub CZ/SK."
             : "Statistiky nelze načíst. Zkontrolujte datum a připojení.",
         );
       const result = await response.json();

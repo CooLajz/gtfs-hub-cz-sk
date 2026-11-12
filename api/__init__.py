@@ -1,1 +1,1 @@
-"""IDS JMK API."""
+"""GTFS Hub CZ/SK API."""

@@ -6,8 +6,8 @@ const elements=new Map();
 globalThis.HTMLElement=class {attachShadow(){this.shadowRoot={innerHTML:'',querySelectorAll:()=>[]};}};
 globalThis.customElements={get:n=>elements.get(n),define:(n,v)=>elements.set(n,v)};
 globalThis.window={};
-const helper = await readFile(new URL('../custom_components/ids_jmk/www/board-visibility.js', import.meta.url));
-const source=await readFile(new URL('../custom_components/ids_jmk/www/ids-jmk-alerts-card.js',import.meta.url));
+const helper = await readFile(new URL('../custom_components/gtfs_hub/www/board-visibility.js', import.meta.url));
+const source=await readFile(new URL('../custom_components/gtfs_hub/www/gtfs-hub-alerts-card.js',import.meta.url));
 const {collectAlerts,alertMarkup}=await import(`data:text/javascript;base64,${Buffer.from(source.toString().replace('./board-visibility.js', `data:text/javascript;base64,${helper.toString('base64')}`)).toString('base64')}`);
 const now=Date.now();
 const alert={id:'1',key:'same',title:'Výluka',description:'Popis',matched_lines:['25'],scope:'line'};
@@ -28,7 +28,7 @@ test('unavailable, old, unsupported and disabled sources cannot report an all cl
   assert.equal(collectAlerts({'sensor.a':state([])},['sensor.a'],now).alerts.length,0);
 });
 test('card escapes provider text and unsafe links and validates sensor selections',()=>{
-  const Card=elements.get('ids-jmk-alerts-card');const c=new Card();
+  const Card=elements.get('gtfs-hub-alerts-card');const c=new Card();
   assert.throws(()=>c.setConfig({entities:[]}),/alespoň/);
   c.setConfig({entities:['sensor.a']});
   c.hass={states:{'sensor.a':state([{...alert,description:'<img src=x onerror=alert(1)>',url:'javascript:alert(1)'}])}};
@@ -47,7 +47,7 @@ test('web and HA preserve server formatting and reject markup outside the format
     assert.equal(markup({...alert,description_html:'&lt;img src=x&gt;'}),'&lt;img src=x&gt;');
     assert.equal(markup({...alert,description:'A & B\nDruhý řádek'}),'A &amp; B\nDruhý řádek');
   }
-  const c=new (elements.get('ids-jmk-alerts-card'))();
+  const c=new (elements.get('gtfs-hub-alerts-card'))();
   c.setConfig({entities:['sensor.a']});
   c.hass={states:{'sensor.a':state([{...alert,description_html:html}])}};
   assert.ok(c.shadowRoot.innerHTML.includes(html));

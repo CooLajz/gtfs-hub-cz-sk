@@ -39,13 +39,13 @@ def seconds(value):
     return h * 3600 + m * 60 + s
 
 
-def service_epoch(day):
+def service_epoch(day, tz=TZ):
     # GTFS defines the time origin as local noon minus 12 elapsed hours (also on DST days).
-    return datetime.combine(day, time(12), TZ).timestamp() - 12 * 3600
+    return datetime.combine(day, time(12), tz).timestamp() - 12 * 3600
 
 
-def iso(epoch):
-    return datetime.fromtimestamp(epoch, TZ).isoformat(timespec="seconds")
+def iso(epoch, tz=TZ):
+    return datetime.fromtimestamp(epoch, tz).isoformat(timespec="seconds")
 
 
 SCHEMA = """
@@ -63,7 +63,8 @@ CREATE TABLE exceptions (service_id TEXT, day TEXT, type INTEGER, PRIMARY KEY(se
 
 
 class Timetable:
-    def __init__(self, directory):
+    def __init__(self, directory, tz=TZ):
+        self.tz = tz
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
         self.path = self.directory / "schedule.sqlite3"
@@ -108,16 +109,16 @@ class Timetable:
                 required = {"stops.txt", "routes.txt", "trips.txt", "stop_times.txt", "agency.txt"}
                 if not required <= names or not {"calendar.txt", "calendar_dates.txt"} & names:
                     raise ValueError("GTFS neobsahuje povinné soubory")
-                if "frequencies.txt" in names:
-                    raise ValueError("Intervalové jízdní řády nejsou v této verzi podporovány")
 
                 def rows(name):
                     if name in names:
                         with z.open(name) as f:
                             yield from csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig"))
 
-                if any(r["agency_timezone"] != "Europe/Prague" for r in rows("agency.txt")):
-                    raise ValueError("Podporované časové pásmo je Europe/Prague")
+                if next(rows("frequencies.txt"), None) is not None:
+                    raise ValueError("Intervalové jízdní řády nejsou v této verzi podporovány")
+                if {r["agency_timezone"] for r in rows("agency.txt")} != {self.tz.key}:
+                    raise ValueError(f"Očekávané časové pásmo GTFS je {self.tz.key}")
                 db.executescript(SCHEMA)
                 db.executemany(
                     "INSERT INTO stops VALUES (?,?,?,?,?,?,?,?,?)",
@@ -342,7 +343,7 @@ class Timetable:
             ).fetchone()
             if not r:
                 raise KeyError(trip_id)
-            origin = service_epoch(service_date)
+            origin = service_epoch(service_date, self.tz)
             return {
                 **dict(r),
                 "transport_mode": transport_mode(r["route_type"]),
@@ -351,7 +352,7 @@ class Timetable:
                 "service_date": service_date.isoformat(),
                 "active": r["service_id"] in self.active_services(db, service_date),
                 "stops": [
-                    {**s, "scheduled_departure": iso(origin + s["departure"])}
+                    {**s, "scheduled_departure": iso(origin + s["departure"], self.tz)}
                     for s in self.trip_stops(db, trip_id)
                 ],
             }
@@ -360,7 +361,7 @@ class Timetable:
         snapshot = realtime.snapshot
         stale = not realtime.fresh(snapshot.timestamp, now.timestamp())
         result = {"alerts": [], "alerts_stale": stale,
-                  "alerts_updated_at": iso(snapshot.timestamp) if snapshot.timestamp else None}
+                  "alerts_updated_at": iso(snapshot.timestamp, self.tz) if snapshot.timestamp else None}
         if stale or not snapshot.alerts:
             return result
         with self.connect() as db:
@@ -393,8 +394,8 @@ class Timetable:
             ids = self.stop_ids(db, stop_id)
             marks = ",".join("?" for _ in ids)
             max_time = json.loads(db.execute("SELECT value FROM meta WHERE key='max_time'").fetchone()[0])
-            first_day = datetime.fromtimestamp(start, TZ).date() - timedelta(days=max_time // 86400 + 1)
-            last_day = datetime.fromtimestamp(end, TZ).date()
+            first_day = datetime.fromtimestamp(start, self.tz).date() - timedelta(days=max_time // 86400 + 1)
+            last_day = datetime.fromtimestamp(end, self.tz).date()
             day = first_day
             trip_cache = {}
             realtime_trips = {k[0] for k in realtime.snapshot.vehicles} | {
@@ -402,7 +403,7 @@ class Timetable:
             }
             while day <= last_day:
                 active = self.active_services(db, day)
-                origin = service_epoch(day)
+                origin = service_epoch(day, self.tz)
                 # Two-hour lookback retains delayed departures that have already passed in the timetable.
                 lo = max(0, int(start - origin - 7200))
                 hi = int(end - origin + 7200)
@@ -444,16 +445,18 @@ class Timetable:
                             "transport_mode": transport_mode(row["type"]),
                             "destination": row["headsign"],
                             "platform": row["platform"],
-                            "scheduled_departure": iso(scheduled),
-                            "estimated_departure": iso(estimate["estimated_epoch"])
+                            "scheduled_departure": iso(scheduled, self.tz),
+                            "estimated_departure": iso(estimate["estimated_epoch"], self.tz)
                             if estimate.get("estimated_epoch")
                             else None,
-                            "departure_time": iso(effective),
-                            "departure_time_display": datetime.fromtimestamp(effective, TZ).strftime("%H:%M"),
+                            "departure_time": iso(effective, self.tz),
+                            "departure_time_display": datetime.fromtimestamp(
+                                effective, self.tz
+                            ).strftime("%H:%M"),
                             "minutes_until": math.ceil((effective - now.timestamp()) / 60),
                             "delay_seconds": estimate.get("delay_seconds"),
                             "source": estimate.get("source", "schedule"),
-                            "realtime_updated_at": iso(estimate["timestamp"])
+                            "realtime_updated_at": iso(estimate["timestamp"], self.tz)
                             if estimate.get("timestamp")
                             else None,
                             "cancelled": estimate.get("cancelled"),
@@ -484,8 +487,8 @@ class Timetable:
             row["has_vehicle_position"] = any(v["position"] and not v["stale"] for v in vehicles)
         return {
             "stop": {"id": stop["id"], "name": stop["name"]},
-            "generated_at": iso(now.timestamp()),
-            "timezone": "Europe/Prague",
+            "generated_at": iso(now.timestamp(), self.tz),
+            "timezone": self.tz.key,
             "departures": upcoming,
             "previous_departures": previous,
         }

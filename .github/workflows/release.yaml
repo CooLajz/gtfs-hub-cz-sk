@@ -37,9 +37,9 @@ jobs:
           assert lock['version'] == lock['packages']['']['version'] == version
           from api.main import app
           assert app.version == version
-          assert json.load(open('custom_components/ids_jmk/manifest.json'))['version'] == version
+          assert json.load(open('custom_components/gtfs_hub/manifest.json'))['version'] == version
           from scripts.ha_channels import render
-          manifest = json.load(open('home-assistant/ids_jmk/manifest.json'))
+          manifest = json.load(open('home-assistant/gtfs_hub/manifest.json'))
           assert render(manifest, 'stable', version)['version'] == version
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'version={version}\n')
@@ -66,7 +66,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/coolajz/ids-jmk-${{ matrix.component }}
+          images: ghcr.io/coolajz/gtfs-hub-${{ matrix.component }}
           tags: type=semver,pattern={{version}}
       - uses: docker/build-push-action@v6
         with:
@@ -98,8 +98,8 @@ jobs:
               text=pathlib.Path(name).read_text()
               text=re.sub(r'\$\{IMAGE_TAG:-[^}]+\}',version,text)
               pathlib.Path('release',name).write_text(text)
-          with zipfile.ZipFile('release/ids_jmk.zip','w',zipfile.ZIP_DEFLATED) as z:
-              for p in pathlib.Path('custom_components/ids_jmk').rglob('*'):
+          with zipfile.ZipFile('release/gtfs_hub.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for p in pathlib.Path('custom_components/gtfs_hub').rglob('*'):
                   if p.is_file() and '__pycache__' not in p.parts:
                       z.write(p,p.relative_to('custom_components'))
           PY

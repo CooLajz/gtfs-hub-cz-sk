@@ -24,7 +24,7 @@ def get(path):
 
 
 def api(path):
-    return json.loads(get("/api/v1/" + path))
+    return json.loads(get("/api/v1/sources/idsjmk/" + path))
 
 
 for attempt in range(max(1, args.timeout // 2)):
@@ -56,7 +56,7 @@ for row in board["departures"]:
 routes = api("map/routes")["routes"]
 route = next(r for r in routes if r["directions"])
 request = urllib.request.Request(
-    base + "/api/v1/map/stops",
+    base + "/api/v1/sources/idsjmk/map/stops",
     data=json.dumps([{"route_id": route["id"], "direction": "*"}]).encode(),
     headers={"Content-Type": "application/json"},
 )
