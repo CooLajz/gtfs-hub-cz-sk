@@ -1,8 +1,8 @@
-# IDS JMK
+# GTFS Hub CZ/SK
 
-<img src="custom_components/ids_jmk/brand/logo.png" alt="IDS JMK API server" width="120" height="120">
+<img src="custom_components/gtfs_hub/brand/logo.png" alt="GTFS Hub CZ/SK API server" width="120" height="120">
 
-**Odjezdy, upozornění a mapa vozidel IDS JMK ve Vašem Home Assistantu.** Vlastní API server zpracovává jízdní řády a volitelná realtime data. Stejná data můžete zobrazit i ve webovém prohlížeči nebo použít ve vlastním displeji či aplikaci.
+**Jízdní řády a odjezdy veřejné dopravy z Česka a Slovenska.** API server zpracovává IDS JMK a plánované odjezdy MHD Bratislava. U IDS JMK lze zapnout zpoždění, polohy vozidel a upozornění. Stejná data můžete zobrazit i ve webovém prohlížeči nebo použít ve vlastním displeji či aplikaci.
 
 ## Obsah
 
@@ -23,14 +23,14 @@ Pro běžné použití nepotřebujete programovat ani psát YAML. Nastavíte zdr
 | --- | --- |
 | Začít od nuly | [Průvodce instalací pro uživatele](docs/home-assistant.md#než-začnete) |
 | Zobrazit odjezdy své zastávky | [Přidání integrace a tabule](docs/home-assistant.md#přidání-serveru-a-první-tabule) |
-| Vybrat vzhled a pochopit údaje | [Odjezdová karta](docs/home-assistant.md#vlastní-karta-ids-jmk) |
+| Vybrat vzhled a pochopit údaje | [Odjezdová karta](docs/home-assistant.md#vlastní-odjezdová-karta) |
 | Vidět výluky a omezení | [Karta upozornění](docs/home-assistant.md#karta-upozornění-z-více-tabulí) |
 | Sledovat vozidla na mapě | [Mapová karta](docs/home-assistant.md#mapa-vozidel) |
 | Vyřešit prázdnou kartu nebo chybu | [Časté potíže](docs/home-assistant.md#časté-potíže) |
 
 **[Otevřít celý návod pro Home Assistant →](docs/home-assistant.md)**
 
-Parser můžete provozovat jako aplikaci přímo v **HA OS** nebo na vlastním Docker serveru. Ve stejném repozitáři je vydaná varianta **IDS JMK Parser** a automaticky sestavovaná **IDS JMK Parser (Dev)**. Dev se v obchodě objeví po prvním úspěšném vývojovém sestavení s podporou kanálů. Instalace a běh verze 0.1.4 byly potvrzeny uživatelem na skutečném HA OS; záloha/obnova a nároky na RPi zatím nejsou ověřeny. Integraci a karty přidáte samostatně přes vlastní repozitář HACS nebo ručně. Podrobně Vás provede uživatelský návod.
+Parser můžete provozovat jako aplikaci přímo v **HA OS** nebo na vlastním Docker serveru. Varianta **GTFS Hub CZ/SK (Dev)** se v obchodě objeví po úspěšném vývojovém sestavení. Stabilní aplikace se objeví po prvním vydání pod novým názvem. Integraci a karty přidáte samostatně přes vlastní repozitář HACS nebo ručně. Podrobně Vás provede uživatelský návod.
 
 ## Pro vývojáře
 
@@ -50,13 +50,13 @@ API vrací JSON pro odjezdové tabule, polohy, upozornění a statistiky. Web i 
 
 **[Otevřít vývojářský průvodce →](docs/development.md)**
 
-Aktuální verze v repozitáři je **0.1.6**. Balíčky integrace a instalační Compose soubory najdete ve [vydáních na GitHubu](https://github.com/CooLajz/IDS-JMK/releases). Obrazy API, webu a parseru pro HA se sestavují pro Linux AMD64 a ARM64.
+Pod názvem GTFS Hub CZ/SK se připravuje vydání **0.2.0**. Pro ověření změn použijte vývojovou variantu nebo [lokální sestavení](docs/deployment.md#docker-a-portainer). Obrazy API, webu a parseru pro HA se sestavují pro Linux AMD64 a ARM64.
 
 ## Jak spolu součásti fungují
 
 | Součást | Co dělá | Kdy ji potřebujete |
 | --- | --- | --- |
-| Parser / API server | Stahuje a zpracovává data KORDIS, poskytuje odjezdy a další údaje | Vždy; stačí jeden společný zdroj pro více klientů |
+| Parser / API server | Stahuje a zpracovává GTFS jednotlivých oblastí, poskytuje odjezdy a další údaje | Vždy; stačí jeden společný zdroj pro více klientů |
 | Integrace Home Assistantu | Propojuje HA s API, vytváří tabule a diagnostické senzory | Pro použití vlastních HA karet |
 | Dashboardové karty | Zobrazují odjezdy, upozornění a mapu vybraných linek | Přidejte si požadované karty do dashboardu |
 | Web | Vyhledává zastávky, zobrazuje tabuli a detail spoje, sestavuje API URL | Volitelně, i bez Home Assistantu |
@@ -65,7 +65,7 @@ Aktuální verze v repozitáři je **0.1.6**. Balíčky integrace a instalační
 
 ## Zdroje a podmínky dat
 
-Aplikace stahuje **přímo z KORDIS JMK**:
+Pro **IDS JMK** aplikace stahuje přímo z KORDIS JMK:
 
 - [GTFS jízdní řády](https://kordis-jmk.cz/gtfs/gtfs.zip)
 - [GTFS Realtime](https://kordis-jmk.cz/gtfs/gtfsReal.dat)
@@ -73,6 +73,8 @@ Aplikace stahuje **přímo z KORDIS JMK**:
 KORDIS na [oficiální stránce otevřených dat](https://www.idsjmk.cz/a/kontakty.html) uvádí pro statické GTFS i dynamické GTFS Realtime licenci **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)** (ověřeno 11. 10. 2026). Při dalším použití uveďte původ dat a licenci a rozlišujte vlastní úpravy či odhady. Podrobnosti a doporučené uvedení zdroje jsou v [docs/data-sources.md](docs/data-sources.md).
 
 Týdenní obnova zmíněná na [portálu Brna](https://data.brno.cz/datasets/379d2e9a7907460c8ca7fda1f3e84328/about) se týká jeho kopie ke stažení; není intervalem aktualizace přímých zdrojů KORDIS používaných aplikací.
+
+Pro **MHD Bratislava** zapněte volbu **MHD Bratislava** v aplikaci HA nebo nastavte `BRATISLAVA_ENABLED=true` v Dockeru. Zdroj publikuje Dopravný podnik Bratislava pod licencí CC BY 4.0. Podrobnosti najdete v [přehledu zdrojů](docs/data-sources.md).
 
 Mapový podklad používá OpenStreetMap a načítá se při zobrazení mapy v prohlížeči. Pro větší veřejné instalace zvolte vlastní vhodný mapový server v souladu s [podmínkami OSM dlaždic](https://operations.osmfoundation.org/policies/tiles/).
 

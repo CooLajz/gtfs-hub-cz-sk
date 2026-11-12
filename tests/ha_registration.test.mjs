@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const base = new URL('../custom_components/ids_jmk/www/', import.meta.url);
+const base = new URL('../custom_components/gtfs_hub/www/', import.meta.url);
 const helper = await readFile(new URL('board-visibility.js', base));
 
 test('all cards wait for HA startup and use the replacement registry and HTMLElement', async () => {
   for (const name of ['departures', 'alerts', 'map']) {
-    const type = `ids-jmk-${name}-card`;
+    const type = `gtfs-hub-${name}-card`;
     const source = (await readFile(new URL(`${type}.js`, base), 'utf8'))
       .replace('./board-visibility.js', `data:text/javascript;base64,${helper.toString('base64')}`);
     let waiting;

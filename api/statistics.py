@@ -25,7 +25,8 @@ SOURCES = ("gtfs", "realtime", "api")
 
 
 class Statistics:
-    def __init__(self, directory):
+    def __init__(self, directory, tz=TZ):
+        self.tz = tz
         self.path = directory / "statistics.sqlite3"
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
@@ -36,7 +37,9 @@ class Statistics:
                 "CREATE TABLE IF NOT EXISTS buckets (hour INTEGER, source TEXT, endpoint TEXT, "
                 f"{columns}, PRIMARY KEY(hour,source,endpoint))"
             )
-            db.execute("INSERT OR IGNORE INTO metadata VALUES ('started_at', ?)", (iso(time.time()),))
+            db.execute(
+                "INSERT OR IGNORE INTO metadata VALUES ('started_at', ?)", (iso(time.time(), self.tz),)
+            )
 
     @contextmanager
     def connect(self):
@@ -97,7 +100,7 @@ class Statistics:
         result = {source: {key: state.get(key) for key in allowed} for source, state in states.items()}
         for state in result.values():
             if state["next_check_at"] is not None:
-                state["next_check_at"] = iso(state["next_check_at"])
+                state["next_check_at"] = iso(state["next_check_at"], self.tz)
         return result
 
     def cumulative(self):
@@ -108,28 +111,32 @@ class Statistics:
             sums = ",".join(f"SUM({key}) AS {key}" for key in METRICS)
             for row in db.execute(f"SELECT source,{sums} FROM buckets GROUP BY source"):
                 lifetime[row["source"]] = {key: row[key] for key in METRICS}
-        return {"generated_at": iso(time.time()), "tracking_since": started, "lifetime": lifetime}
+        return {"generated_at": iso(time.time(), self.tz), "tracking_since": started, "lifetime": lifetime}
 
     def snapshot(self, period, anchor):
         # UTC buckets keep both repeated autumn hours distinct. Calendar grouping is Czech local time.
         if period == "day":
-            start = datetime.combine(anchor, datetime.min.time(), TZ)
+            start = datetime.combine(anchor, datetime.min.time(), self.tz)
             end = start + timedelta(days=1)
             stamps = range(int(start.timestamp()), int(end.timestamp()), 3600)
-            bins = [(iso(stamp), datetime.fromtimestamp(stamp, TZ).strftime("%H:%M %z")) for stamp in stamps]
-            key_of = lambda stamp: iso(stamp)  # noqa: E731
+            bins = [
+                (iso(stamp, self.tz), datetime.fromtimestamp(stamp, self.tz).strftime("%H:%M %z"))
+                for stamp in stamps
+            ]
+            key_of = lambda stamp: iso(stamp, self.tz)  # noqa: E731
         elif period == "month":
-            start = datetime(anchor.year, anchor.month, 1, tzinfo=TZ)
+            start = datetime(anchor.year, anchor.month, 1, tzinfo=self.tz)
             end = (start + timedelta(days=32)).replace(day=1)
             bins = [
                 ((start + timedelta(days=i)).date().isoformat(), str(i + 1))
                 for i in range((end - start).days)
             ]
-            key_of = lambda stamp: datetime.fromtimestamp(stamp, TZ).date().isoformat()  # noqa: E731
+            key_of = lambda stamp: datetime.fromtimestamp(stamp, self.tz).date().isoformat()  # noqa: E731
         else:
-            start, end = datetime(anchor.year, 1, 1, tzinfo=TZ), datetime(anchor.year + 1, 1, 1, tzinfo=TZ)
+            start = datetime(anchor.year, 1, 1, tzinfo=self.tz)
+            end = datetime(anchor.year + 1, 1, 1, tzinfo=self.tz)
             bins = [(f"{anchor.year}-{month:02}", str(month)) for month in range(1, 13)]
-            key_of = lambda stamp: datetime.fromtimestamp(stamp, TZ).strftime("%Y-%m")  # noqa: E731
+            key_of = lambda stamp: datetime.fromtimestamp(stamp, self.tz).strftime("%Y-%m")  # noqa: E731
         empty = lambda: dict.fromkeys(METRICS, 0)  # noqa: E731
         series = {
             key: {"start": key, "label": label, **{source: empty() for source in SOURCES}}
@@ -156,9 +163,9 @@ class Statistics:
                     for key in METRICS:
                         target[key] += row[key]
         return {
-            "generated_at": iso(time.time()),
+            "generated_at": iso(time.time(), self.tz),
             "tracking_since": started,
-            "timezone": "Europe/Prague",
+            "timezone": self.tz.key,
             "period": period,
             "date": anchor.isoformat(),
             "start": start.isoformat(),
@@ -175,13 +182,18 @@ class Statistics:
 
 
 class StatisticsMiddleware:
-    def __init__(self, app, statistics):
+    def __init__(self, app, statistics, sources=None):
         self.app, self.statistics = app, statistics
+        self.sources = sources or {}
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not scope.get("path", "").startswith("/api/"):
+        path = scope.get("path", "")
+        root_path = scope.get("root_path", "").rstrip("/")
+        if root_path and path.startswith(f"{root_path}/"):
+            path = path.removeprefix(root_path)
+        if scope["type"] != "http" or not path.startswith("/api/"):
             return await self.app(scope, receive, send)
-        if (b"x-ids-jmk-client", b"web") in scope.get("headers", []):
+        if (b"x-gtfs-hub-client", b"web") in scope.get("headers", []):
             return await self.app(scope, receive, send)
         status = 500
 
@@ -199,7 +211,11 @@ class StatisticsMiddleware:
             method = scope.get("method", "OTHER")
             if method not in {"GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"}:
                 method = "OTHER"
+            statistics = next(
+                (stats for prefix, stats in self.sources.items() if path.startswith(prefix)),
+                self.statistics,
+            )
             try:
-                await asyncio.to_thread(self.statistics.record_api, f"{method} {template}", status)
+                await asyncio.to_thread(statistics.record_api, f"{method} {template}", status)
             except Exception:
-                logging.getLogger("ids_jmk").warning("Statistiku API se nepodařilo uložit")
+                logging.getLogger("gtfs_hub").warning("Statistiku API se nepodařilo uložit")

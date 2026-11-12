@@ -12,7 +12,7 @@ ENV API_UPSTREAM=http://api:8080 NGINX_ENVSUBST_FILTER=API_UPSTREAM
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY LICENSE /usr/share/nginx/html/LICENSE
-LABEL org.opencontainers.image.source="https://github.com/CooLajz/IDS-JMK" \
+LABEL org.opencontainers.image.source="https://github.com/CooLajz/gtfs-hub-cz-sk" \
       org.opencontainers.image.licenses="MIT"
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

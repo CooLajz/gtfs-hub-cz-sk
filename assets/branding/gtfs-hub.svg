@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="GTFS Hub CZ/SK">
+  <rect width="256" height="256" rx="38" fill="#102725"/>
+  <path d="M66 72h49l40 59h35M66 131h49l40-59h35" fill="none" stroke="#7bdab4"
+        stroke-linecap="round" stroke-linejoin="round" stroke-width="9"/>
+  <g fill="#f0faf5" stroke="#102725" stroke-width="4">
+    <circle cx="66" cy="72" r="11"/>
+    <circle cx="66" cy="131" r="11"/>
+    <circle cx="190" cy="72" r="11"/>
+    <circle cx="190" cy="131" r="11"/>
+  </g>
+  <circle cx="135" cy="102" r="10" fill="#ffb471" stroke="#102725" stroke-width="4"/>
+  <text x="128" y="189" fill="#f0faf5" font-family="Helvetica, Arial, sans-serif"
+        font-size="34" font-weight="bold" text-anchor="middle">GTFS Hub</text>
+  <text x="128" y="220" fill="#7bdab4" font-family="Helvetica, Arial, sans-serif"
+        font-size="16" font-weight="bold" letter-spacing="3" text-anchor="middle">CZ/SK</text>
+</svg>

@@ -24,7 +24,7 @@ class Departure(BaseModel):
     )
     destination: str
     platform: str
-    scheduled_departure: str = Field(description="ISO 8601 včetně offsetu Europe/Prague.")
+    scheduled_departure: str = Field(description="ISO 8601 včetně posunu časového pásma zdroje.")
     estimated_departure: str | None = None
     departure_time: str = Field(description="Odhadovaný čas, je-li dostupný, jinak plánovaný.")
     departure_time_display: str = Field(description="Čas HH:MM pro jednoduché dashboardy.")

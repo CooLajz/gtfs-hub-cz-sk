@@ -7,8 +7,8 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-STABLE = Path("home-assistant/ids_jmk")
-DEV = Path("home-assistant/ids_jmk_dev")
+STABLE = Path("home-assistant/gtfs_hub")
+DEV = Path("home-assistant/gtfs_hub_dev")
 DISTRIBUTION_ONLY = (
     STABLE / "config.json",
     DEV / "config.json",
@@ -44,9 +44,9 @@ def render(template, channel, version):
         if not re.fullmatch(r"\d+\.\d+\.\d+-dev[1-9]\d*", version):
             raise ValueError("Neplatná verze vývojového sestavení.")
         config.update(
-            name="IDS JMK Parser (Dev)",
-            slug="ids_jmk_parser_dev",
-            description="Vývojové sestavení parseru IDS JMK z větve develop.",
+            name="GTFS Hub CZ/SK (Dev)",
+            slug="gtfs_hub_parser_dev",
+            description="Vývojové sestavení parseru GTFS Hub CZ/SK z větve develop.",
             stage="experimental",
             boot="manual",
         )
@@ -80,7 +80,7 @@ def publish(channel, version, source, source_branch="develop", target_branch="ma
         files[DEV / "channel.json"] = json.dumps({"version": version, "source": source}, indent=2) + "\n"
         files[DEV / "CHANGELOG.md"] = (
             f"# {version}\n\nVývojové sestavení z větve `develop`.\n\n"
-            f"Zdroj: [commit {source[:7]}](https://github.com/CooLajz/IDS-JMK/commit/{source}).\n\n"
+            f"Zdroj: [commit {source[:7]}](https://github.com/CooLajz/gtfs-hub-cz-sk/commit/{source}).\n\n"
             "Sestavení prošlo kontrolami API, webu, integrace a kontejnerů na AMD64 a ARM64.\n"
         )
     for _ in range(3):

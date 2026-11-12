@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = ROOT / "home-assistant/ids_jmk"
+APP = ROOT / "home-assistant/gtfs_hub"
 spec = importlib.util.spec_from_file_location("ha_run", APP / "run.py")
 launcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(launcher)
@@ -36,7 +36,7 @@ def test_custom_options():
         "realtime_enabled": True, "gtfs_interval_seconds": 3600,
         "realtime_interval_seconds": 15, "realtime_max_age_seconds": 30,
     }) == {
-        "REALTIME_ENABLED": "true", "GTFS_INTERVAL_SECONDS": "3600",
+        "REALTIME_ENABLED": "true", "BRATISLAVA_ENABLED": "false", "GTFS_INTERVAL_SECONDS": "3600",
         "REALTIME_INTERVAL_SECONDS": "15", "REALTIME_MAX_AGE_SECONDS": "30",
         "REALTIME_IDLE_TIMEOUT_SECONDS": "300",
     }

@@ -1,0 +1,40 @@
+{
+  "name": "GTFS Hub CZ/SK (Dev)",
+  "slug": "gtfs_hub_parser_dev",
+  "description": "Vývojové sestavení parseru GTFS Hub CZ/SK z větve develop.",
+  "url": "https://github.com/CooLajz/gtfs-hub-cz-sk",
+  "arch": [
+    "aarch64",
+    "amd64"
+  ],
+  "image": "ghcr.io/coolajz/gtfs-hub-ha",
+  "startup": "services",
+  "boot": "manual",
+  "init": true,
+  "stage": "experimental",
+  "backup": "cold",
+  "watchdog": "http://[HOST]:8080/health/live",
+  "ports": {
+    "8080/tcp": null
+  },
+  "ports_description": {
+    "8080/tcp": "Volitelný přístup k API z místní sítě"
+  },
+  "options": {
+    "realtime_enabled": false,
+    "gtfs_interval_seconds": 86400,
+    "realtime_interval_seconds": 60,
+    "realtime_max_age_seconds": 180,
+    "realtime_idle_timeout_seconds": 300,
+    "bratislava_enabled": false
+  },
+  "schema": {
+    "realtime_enabled": "bool",
+    "gtfs_interval_seconds": "int(3600,)",
+    "realtime_interval_seconds": "int(15,)",
+    "realtime_max_age_seconds": "int(30,)",
+    "realtime_idle_timeout_seconds": "int(0,)",
+    "bratislava_enabled": "bool"
+  },
+  "version": "0.2.0-dev49001"
+}

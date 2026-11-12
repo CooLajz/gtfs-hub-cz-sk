@@ -1,8 +1,8 @@
 // Only this preview provides sample HA state. Production card sources are unchanged.
 import * as mdi from "/web/node_modules/@mdi/js/mdi.js";
-import "/custom_components/ids_jmk/www/ids-jmk-departures-card.js";
-import "/custom_components/ids_jmk/www/ids-jmk-alerts-card.js";
-import "/custom_components/ids_jmk/www/ids-jmk-map-card.js";
+import "/custom_components/gtfs_hub/www/gtfs-hub-departures-card.js";
+import "/custom_components/gtfs_hub/www/gtfs-hub-alerts-card.js";
+import "/custom_components/gtfs_hub/www/gtfs-hub-map-card.js";
 class Icon extends HTMLElement {
   connectedCallback() {
     const key =
@@ -119,7 +119,7 @@ vehicles.forEach((v) => {
   v.service_date = "2026-10-13";
 });
 const hass = {
-  states: { "sensor.ids_jmk_demo": { state: "4", attributes } },
+  states: { "sensor.gtfs_hub_demo": { state: "4", attributes } },
   user: { id: "docs" },
   callWS: async (request) =>
     request.action === "vehicles"
@@ -135,19 +135,19 @@ function add(target, type, config) {
   document.getElementById(target).append(card);
   return card;
 }
-add("modern", "ids-jmk-departures-card", {
-  entity: "sensor.ids_jmk_demo",
+add("modern", "gtfs-hub-departures-card", {
+  entity: "sensor.gtfs_hub_demo",
   layout: "modern",
 });
-add("compact", "ids-jmk-departures-card", {
-  entity: "sensor.ids_jmk_demo",
+add("compact", "gtfs-hub-departures-card", {
+  entity: "sensor.gtfs_hub_demo",
   layout: "compact",
 });
-add("alerts", "ids-jmk-alerts-card", {
-  entities: ["sensor.ids_jmk_demo"],
+add("alerts", "gtfs-hub-alerts-card", {
+  entities: ["sensor.gtfs_hub_demo"],
   title: "Omezení na mých trasách",
 });
-add("map", "ids-jmk-map-card", {
+add("map", "gtfs-hub-map-card", {
   entry_id: "demo",
   title: "Mapa vehyklů · centrum Brna",
   selections: [{ route_id: "demo-12", direction: "*", show_stops: true }],

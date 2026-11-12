@@ -7,7 +7,7 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
     && mkdir /data && chown ids:ids /data
 COPY api ./api
 COPY LICENSE ./LICENSE
-LABEL org.opencontainers.image.source="https://github.com/CooLajz/IDS-JMK" \
+LABEL org.opencontainers.image.source="https://github.com/CooLajz/gtfs-hub-cz-sk" \
       org.opencontainers.image.licenses="MIT"
 USER 10001:10001
 VOLUME /data
@@ -23,7 +23,7 @@ LABEL io.hass.version="${BUILD_VERSION}" \
       io.hass.type="app" \
       io.hass.arch="aarch64|amd64"
 USER root
-COPY home-assistant/ids_jmk/run.py /app/ha_run.py
+COPY home-assistant/gtfs_hub/run.py /app/ha_run.py
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health/live',timeout=3)"
 CMD ["python", "/app/ha_run.py"]

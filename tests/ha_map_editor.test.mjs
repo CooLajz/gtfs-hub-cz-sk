@@ -11,15 +11,15 @@ globalThis.HTMLElement=class {
 };
 globalThis.customElements={get:n=>elements.get(n),define:(n,v)=>elements.set(n,v)};
 globalThis.window={};
-const source=await readFile(new URL('../custom_components/ids_jmk/www/ids-jmk-map-card.js',import.meta.url));
+const source=await readFile(new URL('../custom_components/gtfs_hub/www/gtfs-hub-map-card.js',import.meta.url));
 await import(`data:text/javascript;base64,${source.toString('base64')}`);
-const Editor=elements.get('ids-jmk-map-card-editor');
+const Editor=elements.get('gtfs-hub-map-card-editor');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture(){
   const editor=new Editor(),calls=[];
   const hass={connection:{},callWS:async msg=>{
     calls.push(msg);
-    if(msg.type==='ids_jmk/map_sources')return[{id:'demo',name:'Demo'}];
+    if(msg.type==='gtfs_hub/map_sources')return[{id:'demo',name:'Demo'}];
     return{routes:[{id:'R',line:'501',name:'Demo',directions:[{id:'0',label:'Tam'}]}]};
   }};
   editor.setConfig({entry_id:'demo',selections:[{route_id:'R',direction:'*'}]});
@@ -42,7 +42,7 @@ test('changing sources fetches the new catalogue without repeatedly listing sour
   const {editor,calls}=fixture();await flush();
   editor.setConfig({...editor.config,entry_id:'other'});
   await flush();
-  assert.equal(calls.filter(m=>m.type==='ids_jmk/map_sources').length,1);
+  assert.equal(calls.filter(m=>m.type==='gtfs_hub/map_sources').length,1);
   assert.deepEqual(calls.filter(m=>m.action==='routes').map(m=>m.entry_id),['demo','other']);
 });
 test('failed catalogue requests do not retry on each HA state update',async()=>{
@@ -66,7 +66,7 @@ test('map pauses offscreen and in a hidden document, resumes once, and removes l
   globalThis.setInterval=()=>{active=true;return 1;};
   globalThis.clearInterval=()=>{active=false;};
   try {
-    const Card=elements.get('ids-jmk-map-card'),card=new Card();
+    const Card=elements.get('gtfs-hub-map-card'),card=new Card();
     card.isConnected=true;card.config={entry_id:'demo',refresh_interval:30,selections:[{route_id:'R',direction:'*'}]};
     card.init=()=>{};card.map={remove(){}};card.status={};card.detail={};
     card.markers={clearLayers(){}};card.permanentStops={getLayers:()=>[]};
@@ -87,7 +87,7 @@ test('map pauses offscreen and in a hidden document, resumes once, and removes l
 
 test('selected detail follows vehicle updates without refetching geometry, including an in-flight trip', async()=>{
   globalThis.document={hidden:false};
-  const Card=elements.get('ids-jmk-map-card'),card=new Card();
+  const Card=elements.get('gtfs-hub-map-card'),card=new Card();
   Object.assign(card,{isConnected:true,visible:true,map:{},config:{entry_id:'demo',selections:[{route_id:'R',direction:'*'}]},status:{},detail:{},fitted:true,overview:true});
   card.markers={clearLayers(){}};card.route={clearLayers(){}};
   card.permanentStops={getLayers:()=>[]};card.loadStops=()=>{};card.fit=()=>{};

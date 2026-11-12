@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -14,3 +14,6 @@ class Settings:
     realtime_idle_timeout: int = max(0, int(os.getenv("REALTIME_IDLE_TIMEOUT_SECONDS", "300")))
     realtime_max_age: int = max(30, int(os.getenv("REALTIME_MAX_AGE_SECONDS", "180")))
     download_enabled: bool = os.getenv("DOWNLOAD_ENABLED", "true").lower() == "true"
+    bratislava_enabled: bool = field(
+        default_factory=lambda: os.getenv("BRATISLAVA_ENABLED", "false").strip().lower() == "true"
+    )

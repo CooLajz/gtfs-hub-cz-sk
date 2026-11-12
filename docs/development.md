@@ -62,10 +62,10 @@ První start automaticky stáhne jízdní řády a vytvoří databázi v `data/`
 | `api/gtfs.py`, `api/realtime.py`, `api/vehicle_map.py` | Jízdní řády, odhady a polohy |
 | `api/downloads.py`, `api/statistics.py` | Obnova zdrojů a statistiky |
 | `web/` | Samostatný web, Vite a nginx proxy |
-| `custom_components/ids_jmk/` | HA konfigurace, klient, senzory a WebSocket |
-| `custom_components/ids_jmk/www/` | Tři vlastní dashboardové karty a Leaflet |
-| `home-assistant/ids_jmk/` | Společná šablona, spouštění a vydaná aplikace HA OS |
-| `home-assistant/ids_jmk_dev/` | Samostatná vývojová varianta v obchodě HA |
+| `custom_components/gtfs_hub/` | HA konfigurace, klient, senzory a WebSocket |
+| `custom_components/gtfs_hub/www/` | Tři vlastní dashboardové karty a Leaflet |
+| `home-assistant/gtfs_hub/` | Společná šablona, spouštění a vydaná aplikace HA OS |
+| `home-assistant/gtfs_hub_dev/` | Samostatná vývojová varianta v obchodě HA |
 | `scripts/ha_channels.py` | Publikování nabídky verzí po dokončení sestavení |
 | `tests/` | Python testy a JavaScript testy karet |
 | `docs/preview/`, `docs/screenshots/` | Ukázková data, náhled a obrázky dokumentace |
@@ -78,9 +78,9 @@ První start automaticky stáhne jízdní řády a vytvoří databázi v `data/`
 4. Vyžádejte odjezdy. `departure_time` již obsahuje dostupný odhad; zpoždění k němu znovu nepřičítejte.
 
 ```sh
-curl --fail 'http://127.0.0.1:8000/api/v1/stops?query=nadrazi&limit=5'
+curl --fail 'http://127.0.0.1:8000/api/v1/sources/idsjmk/stops?query=nadrazi&limit=5'
 # ID nahraďte skutečným identifikátorem z odpovědi, v URL jej zakódujte.
-curl --fail 'http://127.0.0.1:8000/api/v1/stops/ID/departures?limit=6'
+curl --fail 'http://127.0.0.1:8000/api/v1/sources/idsjmk/stops/ID/departures?limit=6'
 ```
 
 Ve webu lze stejnou URL sestavit tlačítkem **API URL / JSON** podle aktuálních filtrů. Pro interaktivní zkoušení slouží `/docs`, pro generování klienta `/openapi.json`. [Reference API](api.md) popisuje také vypnutý realtime, upozornění, mapové endpointy a statistiky. Syntetické příklady v dokumentaci nejsou živý jízdní řád.

@@ -14,18 +14,20 @@
 - [Upozornění a výluky](#upozornění-a-výluky)
 - [Veřejné statistiky provozu](#veřejné-statistiky-provozu)
 
-Časy jsou ISO 8601 s offsetem pásma Europe/Prague. Identifikátory jsou řetězce; nikdy je nepřevádějte na čísla. Chyby mají HTTP stav a JSON `detail`. Při prvním importu vrací datové endpointy 503, ne prázdný jízdní řád.
+Seznam oblastí získáte přes `GET /api/v1/sources`. U každé oblasti API vrací identifikátor, název, časové pásmo, připravenost, dostupnost realtime a údaje pro uvedení původu dat. V příkladech můžete `idsjmk` zaměnit za `bratislava`, pokud je tento zdroj zapnutý. Například `GET /api/v1/sources/bratislava/stops?query=hlavna` vyhledá bratislavské zastávky.
+
+Časy jsou ISO 8601 s posunem časového pásma vybraného zdroje. ID zastávky, linky nebo spoje platí v rámci oblasti. Identifikátory jsou řetězce; nikdy je nepřevádějte na čísla. Chyby mají HTTP stav a JSON `detail`. Při prvním importu vrací datové endpointy 503, ne prázdný jízdní řád.
 
 | GET | Výsledek |
 | --- | --- |
-| `/api/v1/status` | Identita, verze, připravenost, stav importu, platnost a stáří dat |
-| `/api/v1/stops?query=nadrazi&limit=20` | Zastávky; hledání bez diakritiky, stanoviště seskupená pod rodičem |
-| `/api/v1/stops/{id}` | Detail včetně stanovišť, linek a cílových směrů z jízdního řádu |
-| `/api/v1/stops/{id}/departures?limit=10&horizon=1440` | Odjezdy, rodičovská zastávka zahrnuje svá stanoviště |
-| `/api/v1/trips/{id}?service_date=2026-10-11` | Zastávky konkrétního spoje a dostupná poloha |
-| `/api/v1/vehicles?trip_id=123` | Vozidla, souřadnice a stáří zpráv |
+| `/api/v1/sources/idsjmk/status` | Identita, verze, připravenost, stav importu, platnost a stáří dat |
+| `/api/v1/sources/idsjmk/stops?query=nadrazi&limit=20` | Zastávky; hledání bez diakritiky, stanoviště seskupená pod rodičem |
+| `/api/v1/sources/idsjmk/stops/{id}` | Detail včetně stanovišť, linek a cílových směrů z jízdního řádu |
+| `/api/v1/sources/idsjmk/stops/{id}/departures?limit=10&horizon=1440` | Odjezdy, rodičovská zastávka zahrnuje svá stanoviště |
+| `/api/v1/sources/idsjmk/trips/{id}?service_date=2026-10-11` | Zastávky konkrétního spoje a dostupná poloha |
+| `/api/v1/sources/idsjmk/vehicles?trip_id=123` | Vozidla, souřadnice a stáří zpráv |
 | `/health/live` | Proces běží |
-| `/health/ready` | Byl dokončen alespoň jeden platný import |
+| `/health/ready` | Byl dokončen alespoň jeden platný import pro IDS JMK |
 
 Parametry odjezdů: `realtime` (`true` / `false`, výchozí `true`), `limit` 1–100, `horizon` 1–2880 minut, `line` (například `501`), `direction` (přesný název cíle z detailu zastávky), `previous_limit` 0–10 (výchozí 0). Pro konkrétní stanoviště použijte jeho ID v URL. Směry v detailu jsou všechny varianty v platném souboru GTFS, nikoli jen aktuálně jedoucí varianty.
 
@@ -43,7 +45,7 @@ Odhad z vozidla kontroluje stáří feedu i zprávy, provozní den/časové okol
 
 Výpočet je orientační. Nejde o naměřený okamžik odjezdu. `cancelled: null` znamená neznámý stav, nikoli potvrzení provozu. `realtime_stale: false` potvrzuje pouze čerstvost feedu, nikoli existenci předpovědi pro každý spoj.
 
-Veřejné API neposkytuje stažené archivy ani administrační mutace. Import je určen pro aktuální JMK data v Europe/Prague; intervalové spoje `frequencies.txt` a jiné časové pásmo v této verzi explicitně odmítne. Další části GTFS jako tarify, přestupové vyhledávání nebo geometrie tras nejsou implementovány.
+Veřejné API neposkytuje stažené archivy ani administrační mutace. Importer ověřuje časové pásmo dopravce podle nastavení zdroje. Prázdný `frequencies.txt` přijímá, intervalové spoje odmítne. Další části GTFS jako tarify, přestupové vyhledávání nebo geometrie tras nejsou implementovány.
 
 Polohy vzdálené více než 25 km od všech zastávek přiřazeného spoje se vracejí s `position: null` a `position_valid: false`. Jde o hrubou kontrolu zjevně chybných souřadnic, nikoli potvrzení přesnosti GPS. `position_valid: null` znamená, že polohu nebylo možné porovnat se zastávkami spoje. Mapový klient používá jen čerstvé nenulové polohy.
 
@@ -85,7 +87,7 @@ V detailu spoje obsahuje `current_stop` také `delay_seconds` a `delay_source` (
 
 ## Druh dopravy
 
-Každý řádek v `departures` i `previous_departures` a detail `/api/v1/trips/{trip_id}` obsahuje:
+Každý řádek v `departures` i `previous_departures` a detail `/api/v1/sources/idsjmk/trips/{trip_id}` obsahuje:
 
 ```json
 {
@@ -121,12 +123,12 @@ Realtime je výchozí vypnutý. Zapněte jej na serveru pomocí `REALTIME_ENABLE
 Každý klient může realtime vypnout pro konkrétní požadavek parametrem **`realtime=false`**, i když jej server povoluje:
 
 ```text
-/api/v1/stops/ID/departures?limit=10&realtime=false
-/api/v1/trips/ID?service_date=2026-10-13&realtime=false
-/api/v1/vehicles?realtime=false
+/api/v1/sources/idsjmk/stops/ID/departures?limit=10&realtime=false
+/api/v1/sources/idsjmk/trips/ID?service_date=2026-10-13&realtime=false
+/api/v1/sources/idsjmk/vehicles?realtime=false
 ```
 
-Parametr podporuje také `POST /api/v1/map/vehicles?realtime=false` (výběr linek zůstává v JSON těle). Výchozí `realtime=true` zachovává chování dosavadních klientů; nemůže zapnout realtime, pokud je na serveru zakázán. `realtime_enabled` v datové odpovědi vyjadřuje použití realtime pro daný požadavek. `/status` nadále popisuje nastavení celého serveru.
+Parametr podporuje také `POST /api/v1/sources/idsjmk/map/vehicles?realtime=false` (výběr linek zůstává v JSON těle). Výchozí `realtime=true` zachovává chování dosavadních klientů; nemůže zapnout realtime, pokud je na serveru zakázán. `realtime_enabled` v datové odpovědi vyjadřuje použití realtime pro daný požadavek. `/status` nadále popisuje nastavení vybraného zdroje.
 
 S `realtime=false` se odjezdy **počítají i řadí jen podle jízdního řádu**, včetně odpočtu a minulých odjezdů. Nejde pouze o skrytí sloupce zpoždění. Ignoruje se i již naplněná realtime cache, která zůstává zachována pro ostatní klienty.
 
@@ -162,17 +164,17 @@ Feed KORDIS v ověřeném vzorku uvádí u upozornění čísla/názvy linek mí
 
 ## Veřejné statistiky provozu
 
-`GET /api/v1/statistics/cumulative` vrací malý kumulativní přehled pro Home Assistant a další monitorovací klienty: `instance_id`, `generated_at`, `tracking_since` a `lifetime` se skupinami `gtfs`, `realtime`, `api` a metrikami popsanými níže. Neobsahuje denní grafy ani filtr období. Čítače pokrývají celou zachovanou historii databáze, nepodléhají dennímu resetu a fungují i před importem GTFS. Jejich hodnoty odpovídají poli `lifetime` původního statistického endpointu. Také tento dotaz se započítá do externích API požadavků až po sestavení odpovědi.
+`GET /api/v1/sources/idsjmk/statistics/cumulative` vrací malý kumulativní přehled pro Home Assistant a další monitorovací klienty: `instance_id`, `generated_at`, `tracking_since` a `lifetime` se skupinami `gtfs`, `realtime`, `api` a metrikami popsanými níže. Neobsahuje denní grafy ani filtr období. Čítače pokrývají celou zachovanou historii databáze, nepodléhají dennímu resetu a fungují i před importem GTFS. Jejich hodnoty odpovídají poli `lifetime` původního statistického endpointu. Také tento dotaz se započítá do externích API požadavků až po sestavení odpovědi.
 
 
-`GET /api/v1/statistics?period=day&date=2026-10-12` vrací souhrny instance bez přihlášení. `period` přijímá `day`, `month` nebo `year`; `date` je libovolné datum ve vybraném období (výchozí dnešek, podporované roky 2000–2099). Dny a měsíce se vyhodnocují v pásmu **Europe/Prague**. Denní graf má při změně letního času 23 nebo 25 hodin; opakované hodiny rozlišuje časový posun.
+`GET /api/v1/sources/idsjmk/statistics?period=day&date=2026-10-12` vrací souhrny instance bez přihlášení. `period` přijímá `day`, `month` nebo `year`; `date` je libovolné datum ve vybraném období (výchozí dnešek, podporované roky 2000–2099). Dny a měsíce se vyhodnocují v časovém pásmu vybraného zdroje. Denní graf má při změně letního času 23 nebo 25 hodin; opakované hodiny rozlišuje časový posun.
 
 - `tracking_since`: začátek měření. Provoz před nasazením této funkce se zpětně nedopočítává.
 - `sources.gtfs` a `sources.realtime`: zapnutí stahování, interval, poslední kontrola (`last_checked_at`), úplné stažení (`last_downloaded_at`), úspěšné zpracování nebo potvrzení 304 (`last_success_at`), HTTP stav, poslední chyba, velikost posledního souboru a HTTP `Last-Modified`.
 - `totals`: součty vybraného období, zvlášť pro `gtfs`, `realtime` a `api`.
 - `lifetime`: součty od začátku měření.
 - `series`: hodinové, denní nebo měsíční body pro grafy; obsahují stejné skupiny a metriky jako `totals`.
-- `api_endpoints`: součty externích dotazů podle metody a šablony endpointu (například `GET /api/v1/stops/{stop_id}/departures`). Neobsahují skutečná ID, vyhledávací řetězce ani IP adresy. Neznámé cesty se slučují do `unmatched`.
+- `api_endpoints`: součty externích dotazů podle metody a šablony endpointu (například `GET /api/v1/sources/idsjmk/stops/{stop_id}/departures`). Neobsahují skutečná ID, vyhledávací řetězce ani IP adresy. Neznámé cesty se slučují do `unmatched`.
 
 Metriky stahování:
 
@@ -184,9 +186,9 @@ Metriky stahování:
 | `errors` | Selhání spojení, HTTP chyby, překročení velikosti nebo neúspěšné zpracování. |
 | `bytes` | Přijaté bajty těla konečné odpovědi před rozbalením HTTP komprese. Bez HTTP hlaviček, přesměrovacích těl a TLS; nejde o fakturační měření síťového provozu. Zahrnují i již přijaté části neúspěšných downloadů. |
 
-Pro `api` se počítají dokončené požadavky na `/api/`, chyby 4xx/5xx a počty odpovědí `responses_2xx` až `responses_5xx`. Aktuální dotaz na statistiky se objeví až v následující odpovědi. Healthchecky, dokumentace a statické soubory se nepočítají. Naše webové rozhraní posílá hlavičku `X-IDS-JMK-Client: web`, která jeho požadavky z čítačů vynechá. Jde o konvenci pro rozlišení klientů, nikoli ověření jejich identity; externí klient může stejnou hlavičku také poslat. Běžné požadavky HA, Živého obrazu a ostatních klientů bez této hlavičky se počítají.
+Pro `api` se počítají dokončené požadavky na `/api/`, chyby 4xx/5xx a počty odpovědí `responses_2xx` až `responses_5xx`. Aktuální dotaz na statistiky se objeví až v následující odpovědi. Healthchecky, dokumentace a statické soubory se nepočítají. Naše webové rozhraní posílá hlavičku `X-GTFS-Hub-Client: web`, která jeho požadavky z čítačů vynechá. Jde o konvenci pro rozlišení klientů, nikoli ověření jejich identity; externí klient může stejnou hlavičku také poslat. Běžné požadavky HA, Živého obrazu a ostatních klientů bez této hlavičky se počítají.
 
-Statistiky a HTTP validátory se ukládají do `statistics.sqlite3` v `DATA_DIR`, tedy do stejného persistentního svazku jako jízdní řády. Zachovejte celý svazek při restartu nebo aktualizaci. Statistiky se ukládají jako hodinové součty, bez jednotlivých přístupových záznamů. Veřejný endpoint funguje i před prvním importem GTFS a při vypnutém realtime. Přehled `sources` je také v `/api/v1/status` pod klíčem `downloads`. Obsahuje `consecutive_errors` a `next_check_at` (ISO 8601), nejbližší přípustný další pokus; u uspaného realtime tento čas sám o sobě stahování nespouští.
+Statistiky a HTTP validátory se ukládají do `statistics.sqlite3` v `DATA_DIR`, tedy do stejného persistentního svazku jako jízdní řády. Zachovejte celý svazek při restartu nebo aktualizaci. Statistiky se ukládají jako hodinové součty, bez jednotlivých přístupových záznamů. Veřejný endpoint funguje i před prvním importem GTFS a při vypnutém realtime. Přehled `sources` je také v `/api/v1/sources/idsjmk/status` pod klíčem `downloads`. Obsahuje `consecutive_errors` a `next_check_at` (ISO 8601), nejbližší přípustný další pokus; u uspaného realtime tento čas sám o sobě stahování nespouští.
 
 ### Podmíněné stahování
 
@@ -196,9 +198,9 @@ Validátory platí pouze pro konkrétní zdrojovou URL a lokální verzi dat. Zm
 
 ### Data pro mapovou kartu
 
-- `GET /api/v1/map/routes`: katalog linek (`id`, `line`, `name`) a směrů
+- `GET /api/v1/sources/idsjmk/map/routes`: katalog linek (`id`, `line`, `name`) a směrů
   (`directions`: `id`, `label`). Popisky směrů vycházejí z nejčastějších cílů.
-- `POST /api/v1/map/vehicles`: JSON pole nejvýše 20 položek
+- `POST /api/v1/sources/idsjmk/map/vehicles`: JSON pole nejvýše 20 položek
   `{"route_id":"…","direction":"*"}`. Hvězdička zahrne oba směry; prázdný
   výběr vrací prázdný seznam. Odpověď obsahuje `vehicles`, `realtime_enabled`,
   `stale`, `updated_at` a `generated_at`. Vozidla obsahují linku, směr, cíl,
@@ -208,13 +210,13 @@ Validátory platí pouze pro konkrétní zdrojovou URL a lokální verzi dat. Zm
   `trip_id` a `service_date`.
 
 HA zpřístupňuje tyto pevně vymezené operace přihlášeným klientům pomocí příkazů
-`ids_jmk/map_sources` a `ids_jmk/map`. Mapová data nevytvářejí entity a neukládají
+`gtfs_hub/map_sources` a `gtfs_hub/map`. Mapová data nevytvářejí entity a neukládají
 se do Recorderu.
 
-- `POST /api/v1/map/stops`: stejné pole výběru linek a směrů jako pro vozidla
+- `POST /api/v1/sources/idsjmk/map/stops`: stejné pole výběru linek a směrů jako pro vozidla
   (nejvýše 20 položek). Vrací `stops` s `stop_id`, `name`, `lat`, `lon`,
   `route_id`, `line` a `direction`. Obsahuje zastávky všech variant linky
   ve vybraných směrech, nezávisle na realtime a aktuálně jedoucích vozidlech.
-  HA tuto operaci předává akcí `stops` v příkazu `ids_jmk/map`.
+  HA tuto operaci předává akcí `stops` v příkazu `gtfs_hub/map`.
 
 Čekací doba po úspěchu i chybě se ukládá se zdrojem. Restart s platnou cache neprovádí předčasnou kontrolu. U statického GTFS se opakování při chybách prodlužuje z 60 sekund postupně až na jednu hodinu; `Retry-After` může čekání dále prodloužit. Chybějící cache obchází pouze běžný interval po úspěchu, nikoli čekání po chybě zdroje.

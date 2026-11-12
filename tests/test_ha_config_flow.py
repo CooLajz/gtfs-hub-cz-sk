@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 
 pytest.importorskip("homeassistant")
-from custom_components.ids_jmk.config_flow import ALL_VALUES, BoardSubentryFlow, ConfigFlow  # noqa: E402
+from custom_components.gtfs_hub.config_flow import ALL_VALUES, BoardSubentryFlow, ConfigFlow  # noqa: E402
 
 
 @pytest.mark.parametrize("realtime", [False, True])
@@ -53,21 +53,22 @@ def test_card_registration_uses_content_version():
     from hashlib import sha256
     from types import SimpleNamespace
 
-    from custom_components.ids_jmk.frontend import CARD_PATH, async_register_card
+    from custom_components.gtfs_hub.frontend import CARD_PATH, async_register_card
 
     async def run():
         hass = SimpleNamespace(
             async_add_executor_job=AsyncMock(side_effect=lambda function: function()),
             http=SimpleNamespace(async_register_static_paths=AsyncMock()),
         )
-        with patch("custom_components.ids_jmk.frontend.add_extra_js_url") as register:
+        with patch("custom_components.gtfs_hub.frontend.add_extra_js_url") as register:
             await async_register_card(hass)
         assert hass.http.async_register_static_paths.call_count == 5
         for call, name in zip(hass.http.async_register_static_paths.call_args_list[:3],
-                              ("ids-jmk-departures-card.js", "ids-jmk-alerts-card.js", "ids-jmk-map-card.js"),
+                              ("gtfs-hub-departures-card.js", "gtfs-hub-alerts-card.js",
+                               "gtfs-hub-map-card.js"),
                               strict=True):
             path = CARD_PATH.with_name(name)
-            url = f"/ids_jmk/{name}"
+            url = f"/gtfs_hub/{name}"
             paths = call.args[0]
             assert len(paths) == 1
             assert paths[0].url_path == url
@@ -85,18 +86,18 @@ def test_map_bridge_uses_entry_and_fixed_paths():
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from custom_components.ids_jmk.vehicle_map import request
+    from custom_components.gtfs_hub.vehicle_map import request
 
     async def run():
-        entry = SimpleNamespace(entry_id='source', domain='ids_jmk', data={'base_url': 'http://api.test'})
-        hass = SimpleNamespace(data={'ids_jmk': {'source': object()}},
+        entry = SimpleNamespace(entry_id='source', domain='gtfs_hub', data={'base_url': 'http://api.test'})
+        hass = SimpleNamespace(data={'gtfs_hub': {'source': object()}},
                                config_entries=SimpleNamespace(async_get_entry=Mock(return_value=entry)))
         connection = Mock()
         handler = request.__wrapped__
         msg = {'id': 1, 'entry_id': 'source', 'action': 'vehicles',
                'selections': [{'route_id': 'R', 'direction': '*'}]}
-        with patch('custom_components.ids_jmk.vehicle_map.async_get_clientsession'), \
-             patch('custom_components.ids_jmk.vehicle_map.Client') as client:
+        with patch('custom_components.gtfs_hub.vehicle_map.async_get_clientsession'), \
+             patch('custom_components.gtfs_hub.vehicle_map.Client') as client:
             client.return_value.get = AsyncMock(return_value={'vehicles': []})
             await handler(hass, connection, msg)
             client.return_value.get.assert_awaited_once_with('map/vehicles', payload=msg['selections'])
@@ -119,8 +120,8 @@ def test_source_flow_creates_source_without_board_and_rejects_duplicate():
         flow = ConfigFlow()
         flow.context = {"source": "user"}
         flow.hass = Mock()
-        with patch('custom_components.ids_jmk.config_flow.async_get_clientsession'), \
-             patch('custom_components.ids_jmk.config_flow.Client') as client, \
+        with patch('custom_components.gtfs_hub.config_flow.async_get_clientsession'), \
+             patch('custom_components.gtfs_hub.config_flow.Client') as client, \
              patch.object(flow, 'async_set_unique_id', new=AsyncMock()) as unique, \
              patch.object(flow, '_abort_if_unique_id_configured') as duplicate:
             client.return_value.get = AsyncMock(return_value={'ready': True, 'instance_id': 'server-a'})
@@ -142,8 +143,8 @@ def test_board_uses_parent_url_and_duplicate_is_rejected():
         flow.context = {'source': 'user'}
         flow.hass = Mock()
         with patch.object(flow, '_get_entry', return_value=entry), \
-             patch('custom_components.ids_jmk.config_flow.async_get_clientsession'), \
-             patch('custom_components.ids_jmk.config_flow.Client') as client:
+             patch('custom_components.gtfs_hub.config_flow.async_get_clientsession'), \
+             patch('custom_components.gtfs_hub.config_flow.Client') as client:
             form = await flow.async_step_user()
             assert form['step_id'] == 'search'
             assert 'base_url' not in {str(key) for key in form['data_schema'].schema}
@@ -162,7 +163,7 @@ def test_statistics_entities_use_lifetime_and_remain_unavailable_on_failure():
     from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
     from homeassistant.const import UnitOfInformation
 
-    from custom_components.ids_jmk.sensor import StatisticsSensor
+    from custom_components.gtfs_hub.sensor import StatisticsSensor
 
     coordinator = Mock(data={'lifetime': {'gtfs': {'bytes': 123}, 'realtime': {'bytes': 456}}},
                        last_update_success=True)
@@ -183,9 +184,9 @@ def test_statistics_entities_use_lifetime_and_remain_unavailable_on_failure():
 def test_source_setup_isolates_failed_boards_and_statistics(tmp_path):
     from homeassistant.core import HomeAssistant
 
-    from custom_components.ids_jmk import async_setup_entry, async_unload_entry
-    from custom_components.ids_jmk.client import APIError
-    from custom_components.ids_jmk.sensor import async_setup_entry as setup_sensors
+    from custom_components.gtfs_hub import async_setup_entry, async_unload_entry
+    from custom_components.gtfs_hub.client import APIError
+    from custom_components.gtfs_hub.sensor import async_setup_entry as setup_sensors
 
     async def run():
         hass = HomeAssistant(str(tmp_path))
@@ -205,12 +206,12 @@ def test_source_setup_isolates_failed_boards_and_statistics(tmp_path):
                 raise APIError('Unavailable')
             return {'departures': [], 'generated_at': 'now'}
 
-        with patch('custom_components.ids_jmk.async_get_clientsession'), \
-             patch('custom_components.ids_jmk.Client') as client:
+        with patch('custom_components.gtfs_hub.async_get_clientsession'), \
+             patch('custom_components.gtfs_hub.Client') as client:
             client.return_value.statistics = AsyncMock(side_effect=APIError('Old API'))
             client.return_value.departures = AsyncMock(side_effect=departures)
             assert await async_setup_entry(hass, entry)
-            runtime = hass.data['ids_jmk']['source']
+            runtime = hass.data['gtfs_hub']['source']
             assert runtime['statistics'].last_update_success is False
             assert runtime['boards']['good'].last_update_success is True
             assert runtime['boards']['bad'].last_update_success is False
@@ -233,7 +234,7 @@ def test_source_setup_isolates_failed_boards_and_statistics(tmp_path):
             await runtime['statistics'].async_refresh()
             assert runtime['statistics'].last_update_success is True
             assert await async_unload_entry(hass, entry)
-            assert 'source' not in hass.data['ids_jmk']
+            assert 'source' not in hass.data['gtfs_hub']
         await hass.async_stop()
     asyncio.run(run())
 
@@ -255,7 +256,7 @@ def test_subentry_reconfigure_updates_limit_without_changing_identity():
 
 
 def test_statistics_client_rejects_missing_negative_or_boolean_counters():
-    from custom_components.ids_jmk.client import APIError, Client
+    from custom_components.gtfs_hub.client import APIError, Client
 
     async def run():
         client = Client(Mock(), 'http://source.test')
@@ -272,7 +273,7 @@ def test_statistics_client_rejects_missing_negative_or_boolean_counters():
 
 
 def test_departures_client_sends_explicit_realtime_preference():
-    from custom_components.ids_jmk.client import Client
+    from custom_components.gtfs_hub.client import Client
 
     async def run():
         client = Client(Mock(), 'http://source.test')
@@ -289,15 +290,15 @@ def test_departures_client_sends_explicit_realtime_preference():
 def test_map_trip_geometry_does_not_request_realtime():
     import inspect
 
-    from custom_components.ids_jmk.vehicle_map import request
+    from custom_components.gtfs_hub.vehicle_map import request
 
     async def run():
-        entry = SimpleNamespace(entry_id='source', domain='ids_jmk', data={'base_url': 'http://source.test'})
-        hass = SimpleNamespace(config_entries=Mock(), data={'ids_jmk': {'source': {}}})
+        entry = SimpleNamespace(entry_id='source', domain='gtfs_hub', data={'base_url': 'http://source.test'})
+        hass = SimpleNamespace(config_entries=Mock(), data={'gtfs_hub': {'source': {}}})
         hass.config_entries.async_get_entry.return_value = entry
         connection = Mock()
-        with patch('custom_components.ids_jmk.vehicle_map.async_get_clientsession'), \
-             patch('custom_components.ids_jmk.vehicle_map.Client') as client:
+        with patch('custom_components.gtfs_hub.vehicle_map.async_get_clientsession'), \
+             patch('custom_components.gtfs_hub.vehicle_map.Client') as client:
             client.return_value.get = AsyncMock(return_value={'stops': []})
             await inspect.unwrap(request)(hass, connection, {
                 'id': 1, 'entry_id': 'source', 'action': 'trip',

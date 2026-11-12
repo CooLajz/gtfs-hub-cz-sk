@@ -16,6 +16,8 @@ from api.statistics import Statistics
 URL = "https://source.example/feed"
 MODIFIED = "Mon, 12 Oct 2026 06:00:00 GMT"
 
+JMK_API = "/api/v1/sources/idsjmk"
+
 
 def test_conditional_download_survives_restart_and_counts_compressed_bytes(tmp_path):
     stats = Statistics(tmp_path)
@@ -180,22 +182,22 @@ def test_api_counts_only_external_requests_and_never_persists_query_or_client(tm
     app = create_app(Settings(data_dir=tmp_path, download_enabled=False))
     with TestClient(app) as client:
         client.get("/health/live")
-        client.get("/api/v1/status", headers={"X-IDS-JMK-Client": "web"})
-        client.get("/api/v1/statistics", headers={"X-IDS-JMK-Client": "web"})
-        client.get("/api/v1/status")
-        client.get("/api/v1/stops?query=secret-stop&limit=0")
-        client.get("/api/v1/secret-unknown?token=secret-token")
-        response = client.get("/api/v1/statistics", headers={"X-IDS-JMK-Client": "web"})
+        client.get(f"{JMK_API}/status", headers={"X-GTFS-Hub-Client": "web"})
+        client.get(f"{JMK_API}/statistics", headers={"X-GTFS-Hub-Client": "web"})
+        client.get(f"{JMK_API}/status")
+        client.get(f"{JMK_API}/stops?query=secret-stop&limit=0")
+        client.get(f"{JMK_API}/secret-unknown?token=secret-token")
+        response = client.get(f"{JMK_API}/statistics", headers={"X-GTFS-Hub-Client": "web"})
         result = response.json()
         assert result["totals"]["api"]["requests"] == 3
         assert result["totals"]["api"]["errors"] == 2
         assert {r["endpoint"] for r in result["api_endpoints"]} == {
-            "GET /api/v1/status",
-            "GET /api/v1/stops",
+            f"GET {JMK_API}/status",
+            f"GET {JMK_API}/stops",
             "GET unmatched",
         }
         for param in ["period=invalid", "date=wrong", "date=9999-01-01"]:
-            assert client.get(f"/api/v1/statistics?{param}").status_code == 422
+            assert client.get(f"{JMK_API}/statistics?{param}").status_code == 422
     with app.state.statistics.connect() as db:
         assert "secret" not in " ".join(db.iterdump())
 
@@ -203,7 +205,7 @@ def test_api_counts_only_external_requests_and_never_persists_query_or_client(tm
 def test_parallel_api_counters_are_persistent(tmp_path):
     stats = Statistics(tmp_path)
     with ThreadPoolExecutor(max_workers=8) as pool:
-        list(pool.map(lambda _: stats.record_api("GET /api/v1/status", 200), range(100)))
+        list(pool.map(lambda _: stats.record_api(f"GET {JMK_API}/status", 200), range(100)))
     assert Statistics(tmp_path).snapshot("year", datetime.now(TZ).date())["totals"]["api"]["requests"] == 100
 
 
@@ -235,7 +237,7 @@ def test_realtime_cache_restores_after_restart_without_refreshing_vehicle_timest
     assert rt.snapshot.timestamp == feed.header.timestamp
     assert not rt.fresh(rt.snapshot.timestamp, time.time())
     with TestClient(app) as client:
-        assert client.get("/api/v1/status").json()["realtime"]["stale"]
+        assert client.get(f"{JMK_API}/status").json()["realtime"]["stale"]
     (tmp_path / "realtime-cache.dat").write_bytes(b"corrupted")
     assert create_app(settings).state.realtime.snapshot.timestamp == 0
     (tmp_path / "realtime-cache.dat").write_bytes(data)
@@ -313,7 +315,7 @@ def test_both_real_http_sources_return_304_after_application_restart(tmp_path):
                 first = snapshot["sources"]
                 # A restart before the persisted deadlines must not contact either source.
                 with TestClient(create_app(settings)) as client:
-                    client.get('/api/v1/vehicles')
+                    client.get(f'{JMK_API}/vehicles')
                     time.sleep(0.05)
                     assert len(requests) == 2
                 # Model the next scheduled refresh being due, then exercise 304 handling.
@@ -349,7 +351,7 @@ def test_cumulative_endpoint_survives_restart_and_calendar_boundaries(tmp_path):
     for _ in range(2):
         app = create_app(Settings(data_dir=tmp_path, download_enabled=False))
         with TestClient(app) as client:
-            result = client.get('/api/v1/statistics/cumulative').json()
+            result = client.get(f'{JMK_API}/statistics/cumulative').json()
             assert result['lifetime']['gtfs'] == snapshot['lifetime']['gtfs']
             assert result['tracking_since'] == snapshot['tracking_since']
             assert result['instance_id']

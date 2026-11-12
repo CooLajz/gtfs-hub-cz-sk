@@ -9,7 +9,7 @@ Tento návod Vás provede zobrazením odjezdů, upozornění a vozidel v dashboa
 - [Než začnete](#než-začnete)
 - [Instalace vlastní integrace](#instalace-vlastní-integrace)
 - [Přidání serveru a první tabule](#přidání-serveru-a-první-tabule)
-- [Odjezdová karta](#vlastní-karta-ids-jmk)
+- [Odjezdová karta](#vlastní-odjezdová-karta)
 - [Jak číst odjezdy](#jak-číst-odjezdy)
 - [Upozornění a výluky](#karta-upozornění-z-více-tabulí)
 - [Mapa vozidel](#mapa-vozidel)
@@ -20,11 +20,11 @@ Tento návod Vás provede zobrazením odjezdů, upozornění a vozidel v dashboa
 
 ## Než začnete
 
-Potřebujete **běžící parser/API**, **integraci IDS JMK** a **kartu v dashboardu**. Jde o tři navazující kroky. Parser připravuje data, integrace je přenáší do HA a karta je zobrazuje. Volitelný web pro HA nepotřebujete.
+Potřebujete **běžící parser/API**, **integraci GTFS Hub CZ/SK** a **kartu v dashboardu**. Jde o tři navazující kroky. Parser připravuje data, integrace je přenáší do HA a karta je zobrazuje. Volitelný web pro HA nepotřebujete.
 
 | Vaše instalace | Jak získáte parser |
 | --- | --- |
-| Home Assistant OS na ARM64 nebo AMD64 | Nainstalujte aplikaci **IDS JMK Parser** podle [návodu krok za krokem](../home-assistant/ids_jmk/DOCS.md). Pro běžný provoz vyberte **IDS JMK Parser**; pro testování je samostatná varianta **IDS JMK Parser (Dev)** s vlastními daty a aktualizacemi z větve `main`. |
+| Home Assistant OS na ARM64 nebo AMD64 | Nainstalujte aplikaci **GTFS Hub CZ/SK** podle [návodu krok za krokem](../home-assistant/gtfs_hub/DOCS.md). Pro běžný provoz vyberte **GTFS Hub CZ/SK**; pro testování je samostatná varianta **GTFS Hub CZ/SK (Dev)** s vlastními daty a aktualizacemi z větve `main`. |
 | Home Assistant Container nebo vlastní Docker server | Spusťte API podle [návodu pro Docker / Portainer](deployment.md). Obchod s aplikacemi HA OS zde není k dispozici. |
 | API už běží jinde v domácí síti | Připravte si jeho adresu včetně portu a pokračujte instalací integrace. |
 
@@ -37,29 +37,29 @@ První import může chvíli trvat. Vyčkejte na jeho dokončení v protokolu pa
 ### Přes HACS
 
 1. V HACS otevřete nabídku **⋮ → Vlastní repozitáře**.
-2. Vložte `https://github.com/CooLajz/IDS-JMK` a vyberte typ **Integration** (Integrace).
-3. Vyhledejte **IDS JMK**, stáhněte integraci a restartujte Home Assistant.
+2. Vložte `https://github.com/CooLajz/gtfs-hub-cz-sk` a vyberte typ **Integration** (Integrace).
+3. Vyhledejte **GTFS Hub CZ/SK**, stáhněte integraci a restartujte Home Assistant.
 4. Pokračujte [přidáním serveru a tabule](#přidání-serveru-a-první-tabule).
 
 Repozitář se do HACS přidává zvlášť, i když jste jej již přidali do obchodu s aplikacemi kvůli parseru. Názvy položek se mohou podle verze a překladu HA/HACS lišit.
 
 ### Ruční instalace
 
-Z [vydání projektu](https://github.com/CooLajz/IDS-JMK/releases) stáhněte `ids_jmk.zip`, rozbalte složku `ids_jmk` do `config/custom_components/ids_jmk` v Home Assistantu a restartujte HA. Alternativně zkopírujte `custom_components/ids_jmk` přímo z repozitáře.
+Z [vydání projektu](https://github.com/CooLajz/gtfs-hub-cz-sk/releases) stáhněte `gtfs_hub.zip`, rozbalte složku `gtfs_hub` do `config/custom_components/gtfs_hub` v Home Assistantu a restartujte HA. Alternativně zkopírujte `custom_components/gtfs_hub` přímo z repozitáře.
 
 Pro HACS je repozitář připraven jako vlastní repozitář typu **Integration**. Nejde o integraci přijatou do výchozího katalogu HACS; repozitář musíte přidat ručně.
 
 ### Ikona integrace a aplikace
 
-Integrace obsahuje vlastní ikonu a logo ve složce `custom_components/ids_jmk/brand/`, včetně variant pro displeje s vyšším rozlišením. [Místní obrázky integrací podporuje Home Assistant od verze 2026.3](https://developers.home-assistant.io/docs/core/integration/brand_images/). Při ruční instalaci zkopírujte i tuto složku; ZIP vydání ji zahrnuje automaticky. Po aktualizaci restartujte Home Assistant a obnovte stránku nebo mobilní aplikaci. Starší podporované verze HA mohou integraci používat, ale vlastní ikonu nezobrazí.
+Integrace obsahuje vlastní ikonu a logo ve složce `custom_components/gtfs_hub/brand/`, včetně variant pro displeje s vyšším rozlišením. [Místní obrázky integrací podporuje Home Assistant od verze 2026.3](https://developers.home-assistant.io/docs/core/integration/brand_images/). Při ruční instalaci zkopírujte i tuto složku; ZIP vydání ji zahrnuje automaticky. Po aktualizaci restartujte Home Assistant a obnovte stránku nebo mobilní aplikaci. Starší podporované verze HA mohou integraci používat, ale vlastní ikonu nezobrazí.
 
-Aplikace **IDS JMK Parser** používá samostatné soubory `home-assistant/ids_jmk/icon.png` a `logo.png` vedle `config.json`. Po zveřejnění změny aktualizujte seznam repozitářů v obchodě s aplikacemi HA.
+Aplikace **GTFS Hub CZ/SK** používá samostatné soubory `home-assistant/gtfs_hub/icon.png` a `logo.png` vedle `config.json`. Po zveřejnění změny aktualizujte seznam repozitářů v obchodě s aplikacemi HA.
 
 Samotný seznam HACS může nadále zobrazovat zástupnou ikonu kvůli [známému problému HACS s místními obrázky integrací](https://github.com/hacs/integration/issues/5402). To neznamená chybu instalace; logo je rovněž součástí README v detailu repozitáře. Zobrazení v HACS závisí na opravě jeho rozhraní.
 
 ## Přidání serveru a první tabule
 
-V **Nastavení → Zařízení a služby → Přidat integraci → IDS JMK**:
+V **Nastavení → Zařízení a služby → Přidat integraci → GTFS Hub CZ/SK** vyberte oblast **IDS JMK** nebo **Bratislava (MHD)**. Pro každou oblast přidejte vlastní připojení. Bratislavu nejprve zapněte v nastavení parseru.
 
 1. Zadejte adresu serveru, například `http://192.168.1.10:8080`. Pokud používáte webový kontejner, můžete zadat jeho adresu a port; `/api` proxy je jeho součástí.
 2. Vznikne zdroj se statistickými senzory. Pod tímto zdrojem zvolte **Přidat odjezdovou tabuli**.
@@ -74,12 +74,12 @@ Výchozí hodnota volby je zapnutá, také u dosavadních tabulí; realtime mus�
 
 Tabule lze jednotlivě odebrat z podřízených konfigurací zdroje.
 
-## Vlastní karta IDS JMK
+## Vlastní odjezdová karta
 
-Od verze 0.1.2 integrace obsahuje vlastní kartu **IDS JMK — Odjezdová tabule**. Není potřeba instalovat `flex-table-card`, kopírovat JavaScript ani přidávat zdroj dashboardu. Karta se načte automaticky z Home Assistantu; sama neposílá další požadavky na IDS JMK API.
+Integrace obsahuje vlastní kartu **GTFS Hub CZ/SK — Odjezdová tabule**. Není potřeba instalovat `flex-table-card`, kopírovat JavaScript ani přidávat zdroj dashboardu. Karta se načte automaticky z Home Assistantu; sama neposílá další požadavky na GTFS Hub CZ/SK API.
 
 1. Po aktualizaci souborů restartujte Home Assistant a obnovte stránku v prohlížeči nebo aplikaci.
-2. V dashboardu zvolte **Upravit → Přidat kartu** a vyhledejte **IDS JMK**.
+2. V dashboardu zvolte **Upravit → Přidat kartu** a vyhledejte **GTFS Hub CZ/SK**.
 3. Vyberte senzor odjezdové tabule. Volitelně nastavte nadpis, vzhled, počet řádků, hranici zeleného zvýraznění a zobrazení stanoviště či piktogramů. Kartu uložte.
 
 Zastávku, linku a směr určuje vybraný senzor. Karta zobrazí nejvýše tolik řádků, kolik senzor poskytuje; více odjezdů povolte v nastavení příslušné tabule. Další kartu můžete napojit na jiný senzor.
@@ -122,8 +122,8 @@ Na obrázku je čas **14:00**. Linka **8** má plánovaný odjezd **14:02**, odh
 Pro ruční YAML konfiguraci stačí:
 
 ```yaml
-type: custom:ids-jmk-departures-card
-entity: sensor.ids_jmk_nebovidy_kostel
+type: custom:gtfs-hub-departures-card
+entity: sensor.gtfs_hub_nebovidy_kostel
 limit: 6
 detail_limit: 12
 layout: modern # modern nebo compact
@@ -154,7 +154,7 @@ Integrace vytváří senzor; kartu do uživatelova dashboardu sama nevkládá. N
 type: custom:flex-table-card
 title: Odjezdy
 entities:
-  include: sensor.ids_jmk_nadrazi
+  include: sensor.gtfs_hub_nadrazi
 columns:
   - name: Linka
     data: departures
@@ -189,14 +189,14 @@ Volba **Zobrazit den odjezdu** (`show_departure_day`, výchozí `true`) přidáv
 Text výluk z parseru se zobrazuje s odstavci, tučným písmem, kurzívou a seznamy. HTML značky ze zdroje se nezobrazují jako text. Senzor nadále obsahuje čisté textové varianty `title` a `description`; karta využívá navíc formátování připravené serverem. Po aktualizaci parseru aktualizujte také integraci s kartou.
 
 
-Od verze 0.1.3 je součástí integrace také samostatná karta **IDS JMK — Upozornění**. V editoru dashboardu vyberte jeden nebo více senzorů odjezdových tabulí. Karta čte jejich atribut `alerts`, neodesílá další dotazy na server a stejné upozornění zobrazí pouze jednou. Upozornění na různých linkách se sloučí včetně čísel odpovídajících linek a názvů zdrojových tabulí. Text lze rozbalit; rozbalení zůstává zachované při aktualizaci.
+Součástí integrace je také samostatná karta **GTFS Hub CZ/SK — Upozornění**. V editoru dashboardu vyberte jeden nebo více senzorů odjezdových tabulí. Karta čte jejich atribut `alerts`, neodesílá další dotazy na server a stejné upozornění zobrazí pouze jednou. Upozornění na různých linkách se sloučí včetně čísel odpovídajících linek a názvů zdrojových tabulí. Text lze rozbalit; rozbalení zůstává zachované při aktualizaci.
 
 ```yaml
-type: custom:ids-jmk-alerts-card
+type: custom:gtfs-hub-alerts-card
 title: Omezení na mých trasách
 entities:
-  - sensor.ids_jmk_nadrazi
-  - sensor.ids_jmk_prace
+  - sensor.gtfs_hub_nadrazi
+  - sensor.gtfs_hub_prace
 ```
 
 Nahraďte příklady skutečnými ID senzorů. Pole `entities` je dostupné i ve vizuálním editoru, YAML není nutný. Po aktualizaci integrace restartujte Home Assistant a obnovte stránku; JavaScript karty se registruje automaticky stejně jako u odjezdové tabule. Podpora upozornění vyžaduje aktualizované API i integraci a na serveru `REALTIME_ENABLED=true`.
@@ -211,8 +211,8 @@ Volby **Zobrazit záhlaví** (`show_header`) a **Zobrazit zápatí** (`show_foot
 
 ## Mapa vozidel
 
-1. V dashboardu zvolte **Upravit → Přidat kartu → IDS JMK — Mapa vehyklů**.
-2. Vyberte připojení IDS JMK, které jste již přidali do integrací.
+1. V dashboardu zvolte **Upravit → Přidat kartu → GTFS Hub CZ/SK — Mapa vehyklů**.
+2. Vyberte oblast z připojení, která jste již přidali do integrace.
 3. Přidejte požadované linky a jeden nebo oba směry. Pro polohy zapněte realtime na parseru.
 4. Volitelně povolte trvalé zobrazení zastávek a kartu uložte.
 5. Klikněte na značku vozidla pro detail spoje. Přepínačem **Přehled** zapnete automatické přizpůsobení mapy.
@@ -222,7 +222,7 @@ Volby **Zobrazit záhlaví** (`show_header`) a **Zobrazit zápatí** (`show_foot
 *Skutečná mapová karta v samostatném náhledu. Polohy i seznam zastávek jsou syntetické. Přerušovaná čára spojuje zastávky, nekopíruje skutečnou trasu po kolejích či silnici. Mapový podklad © OpenStreetMap.*
 
 
-Karta **IDS JMK — Mapa vehyklů** (`custom:ids-jmk-map-card`) zobrazuje aktuální
+Karta **GTFS Hub CZ/SK — Mapa vehyklů** (`custom:gtfs-hub-map-card`) zobrazuje aktuální
 polohy vybraných linek bez vytváření entit pro vozidla. V editoru vyberte existující
 připojení integrace jako zdroj dat, přidejte linky a u každé zvolte jeden nebo oba
 směry. Filtry mapy jsou nezávislé na zastávce a odjezdech zdrojové tabule.
@@ -260,7 +260,7 @@ přibalen lokálně včetně licence v `www/map-vendor`.
 Konfiguraci vytváří vizuální editor; odpovídající YAML má tuto strukturu:
 
 ```yaml
-type: custom:ids-jmk-map-card
+type: custom:gtfs-hub-map-card
 title: Mapa vehyklů
 entry_id: ID_PRIPOJENI_Z_EDITORU
 refresh_interval: 30
@@ -284,8 +284,8 @@ Denní či měsíční přehled vytvořte pomocníkem **Utility Meter** nad pož
 
 ```yaml
 utility_meter:
-  ids_jmk_data_den:
-    source: sensor.ids_jmk_celkem_stazena_data # Nahraďte skutečným ID senzoru.
+  gtfs_hub_data_den:
+    source: sensor.gtfs_hub_celkem_stazena_data # Nahraďte skutečným ID senzoru.
     cycle: daily
 ```
 
@@ -310,7 +310,7 @@ Statistiky vyžadují aktualizované API s endpointem `/api/v1/statistics/cumula
 
 Parser a integrace jsou samostatné součásti. Aktualizujte obě, restartujte integraci prostřednictvím restartu HA a obnovte stránku dashboardu. V HACS aktualizujete integraci; v obchodě s aplikacemi HA aktualizujete parser. U Dockeru postupujte podle [provozního návodu](deployment.md).
 
-Před větší aktualizací vytvořte zálohu. V HA OS zahrňte i aplikaci Parser. U Dockeru zachovejte celý datový svazek `ids-data`, včetně identity serveru a statistik. Podrobnosti: [zálohy aplikace HA OS](../home-assistant/ids_jmk/DOCS.md#data-místo-a-zálohy).
+Před větší aktualizací vytvořte zálohu. V HA OS zahrňte i aplikaci Parser. U Dockeru zachovejte celý datový svazek `gtfs-hub-data`, včetně identity serveru a statistik. Podrobnosti: [zálohy aplikace HA OS](../home-assistant/gtfs_hub/DOCS.md#data-místo-a-zálohy).
 
 ### Obnovování pouze při zobrazení
 

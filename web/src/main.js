@@ -4,6 +4,12 @@ import L from "leaflet";
 import { renderAlerts } from "./alerts.js";
 import { vehicleIcon, mdiIcon, mdiBicycle, mdiWheelchairAccessibility } from "./transport-icons.js";
 
+const sourceListUrl = "/api/v1/sources";
+const params = new URLSearchParams(location.search);
+const sourceId = params.get("source") || "idsjmk";
+const apiPrefix = `${sourceListUrl}/${encodeURIComponent(sourceId)}`;
+let timeZone = "Europe/Prague";
+
 const $ = (id) => document.getElementById(id);
 let selected = null,
   board = null,
@@ -25,7 +31,7 @@ const boardNow = () =>
   new Date(board.generated_at).getTime() + performance.now() - boardReceivedAt;
 const timeText = (v, includeSeconds = false) =>
   new Date(v).toLocaleTimeString("cs-CZ", {
-    timeZone: "Europe/Prague",
+    timeZone,
     hour: "2-digit",
     minute: "2-digit",
     ...(includeSeconds ? { second: "2-digit" } : {}),
@@ -63,9 +69,9 @@ const pendingRequests = new Map();
 function api(path) {
   if (pendingRequests.has(path)) return pendingRequests.get(path);
   const request = (async () => {
-    const res = await fetch(`/api/v1/${path}`, {
+    const res = await fetch(`${apiPrefix}/${path}`, {
       signal: AbortSignal.timeout(15000),
-      headers: { "X-IDS-JMK-Client": "web" },
+      headers: { "X-GTFS-Hub-Client": "web" },
     });
     const data = await res.json();
     if (!res.ok)
@@ -115,7 +121,7 @@ async function search() {
       const sub = document.createElement("small");
       sub.textContent = stop.platforms
         ? `${stop.platforms} stanovišť · všechny odjezdy`
-        : `Zastávka ${stop.id}`;
+        : stop.platform ? `Stanoviště ${stop.platform}` : `Zastávka ${stop.id}`;
       b.append(sub);
       b.addEventListener("click", () => selectStop(stop.id));
       $("results").append(b);
@@ -224,7 +230,7 @@ async function refresh() {
   const seq = ++boardSequence;
   clearTimeout(refreshTimer);
   $("refresh").disabled = true;
-  const params = new URLSearchParams({ stop: selected.id });
+  const params = new URLSearchParams({ source: sourceId, stop: selected.id });
   for (const name of ["line", "direction", "platform"])
     if ($(name).value) params.set(name, $(name).value);
   if ($("show-previous").checked) params.set("previous", "1");
@@ -237,7 +243,7 @@ async function refresh() {
     renderBoard();
     notice(
       data.realtime_enabled === false
-        ? "Jízdní řád · realtime je na serveru vypnutý. U spoje můžete zobrazit trasu zastávek."
+        ? "Plánované odjezdy · u spoje můžete zobrazit trasu zastávek."
         : data.realtime_stale
         ? "Realtime údaje nejsou čerstvé. Odjezdy jsou podle jízdního řádu."
         : "Živá tabule · obnova každých 30 sekund. Kliknutím na linku, směr nebo stanoviště nastavíte filtr, tlačítkem „Trasa“ nebo „Poloha“ otevřete mapu.",
@@ -321,10 +327,10 @@ function renderBoard() {
     time.append(strong);
     const sub = document.createElement("small");
     const date = new Date(d.scheduled_departure).toLocaleDateString("cs-CZ", {
-      timeZone: "Europe/Prague",
+      timeZone,
     });
     const today = new Date(board.generated_at).toLocaleDateString("cs-CZ", {
-      timeZone: "Europe/Prague",
+      timeZone,
     });
     const delayMinutes = Number.isFinite(d.delay_seconds)
       ? Math.round(d.delay_seconds / 60)
@@ -476,7 +482,7 @@ async function updateTrip() {
       const updated = document.createElement("time");
       updated.dateTime = vehicles[0].updated_at;
       updated.textContent = timeText(vehicles[0].updated_at, true);
-      updated.title = new Date(vehicles[0].updated_at).toLocaleString("cs-CZ", { timeZone: "Europe/Prague" });
+      updated.title = new Date(vehicles[0].updated_at).toLocaleString("cs-CZ", { timeZone });
       $("detail-status").append(caption, updated);
     } else {
       $("detail-status").textContent = trip.realtime_enabled === false
@@ -568,7 +574,7 @@ $("detail").addEventListener("close", () => {
 });
 $("api-link").addEventListener("click", () => {
   const url = new URL(
-    `/api/v1/${boardPath($("show-previous").checked)}`,
+    `${apiPrefix}/${boardPath($("show-previous").checked)}`,
     location.origin,
   ).href;
   $("api-url").value = url;
@@ -604,14 +610,14 @@ function haConfig() {
       "Zadejte platnou HTTP(S) adresu serveru bez přihlašovacích údajů.";
     return;
   }
-  const resource = `${base.href.replace(/\/$/, "")}/api/v1/${boardPath()}`;
+  const resource = `${base.href.replace(/\/$/, "")}${apiPrefix}/${boardPath()}`;
   const lines = [
     "rest:",
     `  - resource: ${JSON.stringify(resource)}`,
     "    scan_interval: 30",
     "    sensor:",
-    '      - name: "IDS JMK odjezdy"',
-    '        unique_id: "ids_jmk_rest_board"',
+    `      - name: "GTFS Hub ${sourceId} odjezdy"`,
+    `        unique_id: "gtfs_hub_${sourceId}_rest_board"`,
     '        value_template: "{{ value_json.departures | count }}"',
     "        json_attributes:",
     "          - departures",
@@ -621,7 +627,7 @@ function haConfig() {
     "type: custom:flex-table-card",
     "title: " + JSON.stringify(selected.name),
     "entities:",
-    "  include: sensor.ids_jmk_odjezdy",
+    `  include: sensor.gtfs_hub_${sourceId}_odjezdy`,
     "columns:",
     ...[
       "Linka|line",
@@ -656,6 +662,37 @@ $("copy-ha").addEventListener("click", async () => {
     $("copy-status").textContent = "Označeno — zkopírujte klávesovou zkratkou.";
   }
 });
+async function loadSources() {
+  const response = await fetch(sourceListUrl, {
+    signal: AbortSignal.timeout(15000),
+    headers: { "X-GTFS-Hub-Client": "web" },
+  });
+  if (!response.ok) throw new Error("Seznam oblastí není dostupný.");
+  const { sources } = await response.json();
+  const selector = $("source");
+  selector.replaceChildren(...sources.map(({ id, name }) => option(id, name)));
+  const source = sources.find(({ id }) => id === sourceId);
+  if (!source) {
+    selector.prepend(option(sourceId, "Nedostupná oblast"));
+    selector.value = sourceId;
+    throw new Error("Tato oblast není na serveru zapnutá. Vyberte jinou oblast.");
+  }
+  selector.value = sourceId;
+  timeZone = source.timezone;
+  if (source.attribution) {
+    const { name, url, license } = source.attribution;
+    const link = $("data-attribution");
+    link.href = url;
+    link.textContent = `Data: ${name} · ${license}`;
+    link.hidden = false;
+  }
+  return source;
+}
+
+$("source").addEventListener("change", () => {
+  location.search = new URLSearchParams({ source: $("source").value }).toString();
+});
+
 async function init() {
   try {
     const status = await api("status");
@@ -671,7 +708,6 @@ async function init() {
         ? "Platnost jízdních řádů skončila. Server čeká na nová data."
         : "Jízdní řády jsou připravené. Vyhledejte zastávku.",
     );
-    const params = new URLSearchParams(location.search);
     $("show-previous").checked = params.get("previous") === "1";
     if (params.get("stop")) await selectStop(params.get("stop"), params);
   } catch (e) {
@@ -691,5 +727,8 @@ setInterval(() => {
 }, 1000);
 document.addEventListener("visibilitychange", refreshVisible);
 window.addEventListener("online", refreshVisible);
-setupStatistics();
-init();
+loadSources().then(() => {
+  $("open-statistics").disabled = false;
+  setupStatistics(apiPrefix, timeZone);
+  init();
+}).catch((error) => notice(error.message, true));
