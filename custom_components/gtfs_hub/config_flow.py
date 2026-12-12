@@ -106,7 +106,13 @@ class BoardSubentryFlow(config_entries.ConfigSubentryFlow):
         if user_input:
             try:
                 result = await self.client.get("stops", {"query": user_input["query"], "limit": 50})
-                self.stops = {s["id"]: s["name"] for s in result.get("stops", [])}
+                self.stops = {
+                    stop["id"]: (
+                        f"{stop['name']} · {stop['platform']}"
+                        if stop.get("platform") else stop["name"]
+                    )
+                    for stop in result.get("stops", [])
+                }
                 if self.stops:
                     return await self.async_step_stop()
                 errors["base"] = "no_stops"
@@ -122,7 +128,10 @@ class BoardSubentryFlow(config_entries.ConfigSubentryFlow):
             try:
                 stop_id = user_input["stop_id"]
                 self.details = await self.client.get(f"stops/{quote(stop_id, safe='')}")
-                self.settings.update(stop_id=stop_id, stop_name=self.details["name"])
+                name = self.details["name"]
+                if self.details.get("platform"):
+                    name += f" · {self.details['platform']}"
+                self.settings.update(stop_id=stop_id, stop_name=name)
                 return await self.async_step_board()
             except APIError:
                 errors["base"] = "cannot_connect"

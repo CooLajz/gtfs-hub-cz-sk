@@ -3,8 +3,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
-    && useradd --uid 10001 --create-home ids \
-    && mkdir /data && chown ids:ids /data
+    && useradd --uid 10001 --create-home gtfs \
+    && mkdir /data && chown gtfs:gtfs /data
 COPY api ./api
 COPY LICENSE ./LICENSE
 LABEL org.opencontainers.image.source="https://github.com/CooLajz/gtfs-hub-cz-sk" \

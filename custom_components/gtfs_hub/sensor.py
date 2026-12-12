@@ -77,7 +77,7 @@ class DeparturesSensor(CoordinatorEntity, SensorEntity):
             "generated_at": data["generated_at"],
             "timezone": data.get("timezone", "Europe/Prague"),
             "stop_id": data["stop"]["id"],
-            "stop_name": data["stop"]["name"],
+            "stop_name": self.subentry.data.get("stop_name", data["stop"]["name"]),
             "realtime_stale": data.get("realtime_stale", True),
         }
 

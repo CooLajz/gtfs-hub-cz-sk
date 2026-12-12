@@ -18,11 +18,9 @@ def test_supervisor_defaults_match_api(monkeypatch):
     environment = launcher.options_environment(config["options"])
     for key, value in environment.items():
         monkeypatch.setenv(key, value)
-    # A fresh module is necessary: Settings reads the environment at import time.
-    config_spec = importlib.util.spec_from_file_location("api_settings", ROOT / "api/config.py")
-    module = importlib.util.module_from_spec(config_spec)
-    config_spec.loader.exec_module(module)
-    settings = module.Settings()
+    from api.config import Settings
+
+    settings = Settings()
     assert settings.realtime_enabled is False
     assert settings.gtfs_interval == 86400
     assert settings.realtime_interval == 60
@@ -52,3 +50,18 @@ def test_custom_options():
 def test_invalid_options_fail_before_start(options):
     with pytest.raises(ValueError):
         launcher.options_environment(options)
+
+
+def test_settings_read_environment_when_constructed(monkeypatch, tmp_path):
+    from api.config import Settings
+
+    before = Settings()
+    monkeypatch.setenv("REALTIME_ENABLED", "true")
+    monkeypatch.setenv("BRATISLAVA_ENABLED", "true")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("GTFS_INTERVAL_SECONDS", "7200")
+    after = Settings()
+    assert after.realtime_enabled and after.bratislava_enabled
+    assert after.data_dir == tmp_path
+    assert after.gtfs_interval == 7200
+    assert before.data_dir != after.data_dir

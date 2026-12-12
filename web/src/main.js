@@ -727,8 +727,15 @@ setInterval(() => {
 }, 1000);
 document.addEventListener("visibilitychange", refreshVisible);
 window.addEventListener("online", refreshVisible);
-loadSources().then(() => {
-  $("open-statistics").disabled = false;
-  setupStatistics(apiPrefix, timeZone);
-  init();
-}).catch((error) => notice(error.message, true));
+async function start() {
+  try {
+    await loadSources();
+    $("open-statistics").disabled = false;
+    setupStatistics(apiPrefix, timeZone);
+    init();
+  } catch (error) {
+    notice(error.message, true);
+    setTimeout(start, 10000);
+  }
+}
+start();

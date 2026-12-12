@@ -63,7 +63,7 @@ Web používá AJAX (`fetch`) po 30 sekundách i po návratu na záložku nebo o
 
 `wheelchair_accessible` a `bikes_allowed` jsou ve výpisu odjezdů i detailu spoje. Čtou se ze statického `trips.txt`: hodnota `1` se převádí na `true`, `2` na `false` a `0` / prázdné na `null`. Význam odpovídá [specifikaci GTFS](https://gtfs.org/documentation/schedule/reference/#tripstxt). Neznámá informace není zákaz. Web ukazuje piktogramy pouze pro `true`; detail používá stejné ikony s popiskem. Záporné a neznámé hodnoty zůstávají dostupné v API.
 
-Jde o plánované vlastnosti vozidla/spoje, nikoli potvrzení výbavy právě nasazeného vozu. Přístupnost vozidla neznamená přístupnost zastávky či nástupiště a povolení kol negarantuje volné místo. Klimatizaci současné zpracovávané zdroje neuvádějí. Starší databáze zůstane při aktualizaci čitelná a při dalším importu se doplní nově načítaná data, i když se archiv nezměnil.
+Jde o plánované vlastnosti vozidla/spoje, nikoli potvrzení výbavy právě nasazeného vozu. Přístupnost vozidla neznamená přístupnost zastávky či nástupiště a povolení kol negarantuje volné místo. Klimatizaci současné zpracovávané zdroje neuvádějí. Aktuální schéma uloženého jízdního řádu je 2. Nepodporovaný formát server při startu ohlásí bez změny souboru.
 
 ## Generování odkazu na webu
 
@@ -114,7 +114,7 @@ Každý řádek v `departures` i `previous_departures` a detail `/api/v1/sources
 
 Mapování vychází ze [specifikace GTFS](https://gtfs.org/documentation/schedule/reference/#routestxt). Podporované [rozšířené kódy](https://developers.google.com/transit/gtfs/reference/extended-route-types) se převádějí na stejná označení: železnice 100–117 a 400/403/404, autobusy 200–209 a 700–716, trolejbusy 800, šaliny 900–906, metro 401/402, monorail 405, lodní doprava 1000/1200, visuté lanovky 1300–1302 a 1304–1307, pozemní lanovky 1400. Neznámé kódy vracejí `transport_mode: "unknown"`; původní `route_type` zůstane zachován.
 
-Jde o druh dopravy linky podle jízdního řádu, nikoli ověření aktuálně nasazeného vozidla či jeho modelu. Typ se neodhaduje z čísla linky ani polohy. Integrace HA předává tato pole v atributech odjezdů beze změny. Pro nová pole aktualizujte API server na verzi 0.1.2 nebo novější; samotná aktualizace HA integrace starší server nerozšíří.
+Jde o druh dopravy linky podle jízdního řádu, nikoli ověření aktuálně nasazeného vozidla či jeho modelu. Typ se neodhaduje z čísla linky ani polohy. Integrace HA předává tato pole v atributech odjezdů beze změny. Používejte API a integraci ze stejné řady vydání GTFS Hub CZ/SK.
 
 ## Volitelný realtime
 

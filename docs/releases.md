@@ -33,6 +33,10 @@ Teprve po úspěšném dokončení všech vývojových obrazů zavolá workflow 
 
 Automatické commity obsahují `[skip ci]` a použitý `GITHUB_TOKEN` při pushi sám nespouští další workflow, takže nevzniká nekonečné sestavování. Automatika nezapisuje do pracovní větve `develop`, takže nevyžaduje stahování svých commitů před dalším vývojovým pushem. GitHub, HACS i stávající HA repozitář nadále používají `main`.
 
+GTFS Hub CZ/SK vyžaduje čisté přidání nové aplikace a integrace. Automatický přechod ze staré integrace s jiným názvem není podporován. Databáze jízdního řádu používá schéma 2, které používá také dosavadní Dev sestavení. Starší interní a neznámé formáty server ohlásí při startu bez úprav souboru.
+
+Opožděné publikování stabilní verze zachová zdroje novějšího úspěšně publikovaného Dev sestavení ve větvi `main`.
+
 Starý vývojový běh nesmí aktualizovat nabídku, pokud `develop` již obsahuje novější změny zdrojů. Opakovaný starší release ani starší dev sestavení nesmí nabídku vrátit zpět. Souběžné zápisy kanálů jsou serializované; při závodu s jiným pushem se zápis zkusí znovu bez force push.
 
 Soubory `home-assistant/gtfs_hub/config.json` a `home-assistant/gtfs_hub_dev/config.json` jsou distribuční výstupy, nikoli zdrojové nastavení. Dev manifest, překlad a changelog se vytvoří až po prvním úspěšném sestavení. Testy a CI používají zdrojovou šablonu `manifest.json`, takže mohou ověřit budoucí nastavení před jeho nabídnutím uživatelům. Obě varianty používají stejný runtime bez dalších balíčků; odlišují se manifestem a verzí obrazu.

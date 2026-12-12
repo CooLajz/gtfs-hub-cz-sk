@@ -309,3 +309,55 @@ def test_map_trip_geometry_does_not_request_realtime():
             )
             connection.send_result.assert_called_once_with(1, {'stops': []})
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("source_id", ["idsjmk", "bratislava"])
+def test_source_selection_routes_status_and_boards(source_id):
+    async def run():
+        flow = ConfigFlow()
+        flow.context = {"source": "user"}
+        flow.hass = Mock()
+        with patch('custom_components.gtfs_hub.config_flow.async_get_clientsession'), \
+             patch('custom_components.gtfs_hub.config_flow.Client') as client, \
+             patch.object(flow, 'async_set_unique_id', new=AsyncMock()), \
+             patch.object(flow, '_abort_if_unique_id_configured'):
+            client.return_value.get = AsyncMock(return_value={'instance_id': source_id})
+            result = await flow.async_step_user({'base_url': 'http://example.test', 'source_id': source_id})
+            assert client.call_args.args[2] == source_id
+            assert result['data'].get('source_id', 'idsjmk') == source_id
+            board_flow = BoardSubentryFlow()
+            board_flow.hass = flow.hass
+            with patch.object(board_flow, '_get_entry', return_value=SimpleNamespace(data=result['data'])):
+                await board_flow.async_step_user()
+            assert client.call_args.args[2] == source_id
+    asyncio.run(run())
+
+
+def test_platform_search_distinguishes_bratislava_stops():
+    async def run():
+        flow = BoardSubentryFlow()
+        flow.context = {"source": "user"}
+        flow.client = AsyncMock()
+        flow.client.get.return_value = {'stops': [
+            {'id': '1', 'name': 'Trnavské mýto', 'platform': 'A'},
+            {'id': '2', 'name': 'Trnavské mýto', 'platform': 'B'},
+            {'id': '3', 'name': 'Nádraží', 'platform': ''},
+        ]}
+        form = await flow.async_step_search({'query': 'Trnavske'})
+        assert form['step_id'] == 'stop'
+        assert flow.stops == {'1': 'Trnavské mýto · A', '2': 'Trnavské mýto · B', '3': 'Nádraží'}
+    asyncio.run(run())
+
+
+def test_platform_is_kept_in_board_title():
+    async def run():
+        flow = BoardSubentryFlow()
+        flow.context = {"source": "user"}
+        flow.client = AsyncMock()
+        flow.client.get.return_value = {
+            'name': 'Trnavské mýto', 'platform': 'B', 'platforms': [], 'lines': ['4'], 'directions': [],
+        }
+        form = await flow.async_step_stop({'stop_id': '2'})
+        assert form['step_id'] == 'board'
+        assert flow.settings['stop_name'] == 'Trnavské mýto · B'
+    asyncio.run(run())

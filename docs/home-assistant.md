@@ -36,6 +36,8 @@ První import může chvíli trvat. Vyčkejte na jeho dokončení v protokolu pa
 
 ### Přes HACS
 
+Před prvním vydáním GTFS Hub CZ/SK použijte ruční instalaci z aktuální větve `main`. Historická vydání 0.1.x obsahují původní integraci. Následující postup přes HACS je určen pro vydání 0.2.0 a novější.
+
 1. V HACS otevřete nabídku **⋮ → Vlastní repozitáře**.
 2. Vložte `https://github.com/CooLajz/gtfs-hub-cz-sk` a vyberte typ **Integration** (Integrace).
 3. Vyhledejte **GTFS Hub CZ/SK**, stáhněte integraci a restartujte Home Assistant.
@@ -70,7 +72,7 @@ Pro každou tabuli vznikne jeden senzor. Jeho stav je počet minut do nejbližš
 
 Volba realtime patří **tabuli v integraci**, nikoli jednotlivé kartě dashboardu. Platí pro její senzor, všechny navázané karty i automatizace. Při vypnutí integrace posílá `realtime=false`: server vrací jen plánované časy, odpočet podle jízdního řádu a žádná realtime upozornění. Tato tabule neudržuje stahování realtime v chodu. Karta se přizpůsobí automaticky.
 
-Výchozí hodnota volby je zapnutá, také u dosavadních tabulí; realtime musí současně povolit parser. Zapnutá tabule průběžným dotazováním udržuje server aktivní i při zavřeném dashboardu. Jiná realtime tabule nebo mapa vozidel může dál vyžadovat stahování. Pokud realtime nepotřebuje žádný klient, parser po pěti minutách usne. Samotné statistické senzory jej neprobouzejí. Pro tento režim aktualizujte API i integraci; starší API parametr nemusí respektovat.
+Výchozí hodnota volby je zapnutá, také u dosavadních tabulí; realtime musí současně povolit parser. Tabule s průběžným obnovováním udržuje realtime aktivní i při zavřeném dashboardu. Tabule v režimu obnovování při zobrazení jej vyžaduje jen při zobrazení karty nebo ruční obnově. Jiná realtime tabule nebo mapa vozidel může dál vyžadovat stahování. Pokud realtime nepotřebuje žádný klient, parser po pěti minutách usne. Samotné statistické senzory jej neprobouzejí. Pro tento režim aktualizujte API i integraci; starší API parametr nemusí respektovat.
 
 Tabule lze jednotlivě odebrat z podřízených konfigurací zdroje.
 
@@ -182,7 +184,7 @@ Integrace obnovuje data každých 30 sekund. Pole odjezdů a čas aktualizace ne
 
 Ikona vedle čísla linky vychází z `transport_mode` v API. V editoru ji lze skrýt volbou **Zobrazit ikonu druhu dopravy** (`show_transport_icon: false`). Karta používá hotové [Material Design Icons od Pictogrammers](https://pictogrammers.com/library/mdi/) dostupné přímo v HA: šalina `tram`, autobus `bus`, vlak `train`, trolejbus `bus-electric`, kolo `bicycle` a vozíček `wheelchair-accessibility`. Elektrický autobus slouží jako symbol trolejbusu s odpovídajícím textovým popiskem. Chybějící nebo neznámý druh dopravy se zobrazí bez ikony; neodhaduje se z čísla linky. Ikony vybavení lze skrýt nezávisle.
 
-Volba **Zobrazit den odjezdu** (`show_departure_day`, výchozí `true`) přidává před čas samostatný sloupec zarovnaný doprava. Dnešní odjezdy mají prázdnou buňku, následující kalendářní den označení „zítra“ a ostatní dny datum, například „13.10.“. Plné datum včetně roku je v popisku. Sloupec se zobrazí pouze tehdy, pokud některý z viditelných odjezdů není dnes. Po vypnutí se prostor vrátí sloupci směru. Den patří k času podle jízdního řádu ve vedlejším sloupci a počítá se v pásmu Europe/Prague, včetně přechodu přes půlnoc a změn letního času. Zpoždění ovlivňuje odpočet, nikoli toto datum jízdního řádu.
+Volba **Zobrazit den odjezdu** (`show_departure_day`, výchozí `true`) přidává před čas samostatný sloupec zarovnaný doprava. Dnešní odjezdy mají prázdnou buňku, následující kalendářní den označení „zítra“ a ostatní dny datum, například „13.10.“. Plné datum včetně roku je v popisku. Sloupec se zobrazí pouze tehdy, pokud některý z viditelných odjezdů není dnes. Po vypnutí se prostor vrátí sloupci směru. Den patří k času podle jízdního řádu ve vedlejším sloupci a počítá se v časovém pásmu vybrané oblasti, včetně přechodu přes půlnoc a změn letního času. Zpoždění ovlivňuje odpočet, nikoli toto datum jízdního řádu.
 
 ## Karta upozornění z více tabulí
 
@@ -245,10 +247,8 @@ vozidlům při každé obnově. Při otevření detailu zůstanou všechna vozid
 Po vypnutí Přehledu můžete mapu posouvat a přibližovat ručně. Volba Přehledu
 se pamatuje v daném prohlížeči i po obnovení stránky. Pokud máte zapnuté trvalé
 zastávky, Přehled zahrnuje také je. Při přiblížení se zobrazí názvy zastávek.
-Chyba načítání zastávek se zobrazuje samostatně pod časem aktualizace. Funkce
-vyžaduje aktualizované sestavení API 0.1.5 s endpointem `/api/v1/map/stops`.
-Pokud používáte dřívější sestavení stejné verze, stáhněte obraz znovu a integraci
-přeinstalujte z aktuálního vydání.
+Chyba načítání zastávek se zobrazuje samostatně pod časem aktualizace. Zastávky poskytuje endpoint
+`/api/v1/sources/{source_id}/map/stops`.
 
 Je nutné aktualizovat **API i integraci**, restartovat HA a obnovit dashboard.
 Karta se registruje automaticky stejně jako tabule a upozornění. Připojení
@@ -289,7 +289,7 @@ utility_meter:
     cycle: daily
 ```
 
-Statistiky vyžadují aktualizované API s endpointem `/api/v1/statistics/cumulative` i integraci a následný restart HA. Starší server může nadále poskytovat odjezdy, statistické senzory však zůstanou nedostupné. Dotazy integrace na statistiky se započítávají do požadavků API. Přijaté bajty označují těla odpovědí zdrojů před HTTP dekompresí, včetně částečných neúspěšných přenosů; nejde o velikost odpovědí API ani celkový síťový provoz.
+Statistiky vyžadují aktualizované API s endpointem `/api/v1/sources/{source_id}/statistics/cumulative` i integraci a následný restart HA. Starší server může nadále poskytovat odjezdy, statistické senzory však zůstanou nedostupné. Dotazy integrace na statistiky se započítávají do požadavků API. Přijaté bajty označují těla odpovědí zdrojů před HTTP dekompresí, včetně částečných neúspěšných přenosů; nejde o velikost odpovědí API ani celkový síťový provoz.
 
 ## Časté potíže
 
