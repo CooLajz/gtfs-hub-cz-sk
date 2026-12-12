@@ -11,11 +11,14 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument("--url", default="http://127.0.0.1:8090")
 parser.add_argument("--state", type=Path)
+parser.add_argument("--source", choices=("idsjmk", "bratislava"), default="idsjmk")
+parser.add_argument("--query", default="Nebovidy")
 parser.add_argument("--verify-state", action="store_true")
 parser.add_argument("--api-only", action="store_true")
 parser.add_argument("--timeout", type=int, default=240)
 args = parser.parse_args()
 base = args.url.rstrip("/")
+prefix = f"/api/v1/sources/{args.source}/"
 
 
 def get(path):
@@ -24,7 +27,7 @@ def get(path):
 
 
 def api(path):
-    return json.loads(get("/api/v1/sources/idsjmk/" + path))
+    return json.loads(get(prefix + path))
 
 
 for attempt in range(max(1, args.timeout // 2)):
@@ -38,7 +41,7 @@ for attempt in range(max(1, args.timeout // 2)):
 else:
     raise SystemExit("API nebylo připravené do časového limitu")
 
-stops = api("stops?query=Nebovidy")["stops"]
+stops = api("stops?query=" + urllib.parse.quote(args.query))["stops"]
 assert stops, "Vyhledání zastávky nevrátilo data"
 stop = api("stops/" + urllib.parse.quote(stops[0]["id"], safe=""))
 path = "stops/" + urllib.parse.quote(stop["id"], safe="") + "/departures"
@@ -56,7 +59,7 @@ for row in board["departures"]:
 routes = api("map/routes")["routes"]
 route = next(r for r in routes if r["directions"])
 request = urllib.request.Request(
-    base + "/api/v1/sources/idsjmk/map/stops",
+    base + prefix + "map/stops",
     data=json.dumps([{"route_id": route["id"], "direction": "*"}]).encode(),
     headers={"Content-Type": "application/json"},
 )
@@ -69,7 +72,11 @@ assert b"swagger" in get("/docs").lower()
 if not args.api_only:
     html = get("/").decode()
     assert "Odjezdy" in html and "API URL / JSON" in html
-snapshot = {"instance_id": status["instance_id"], "schema_version": status["schedule"]["schema_version"]}
+snapshot = {
+    "source_id": args.source,
+    "instance_id": status["instance_id"],
+    "schema_version": status["schedule"]["schema_version"],
+}
 if args.state:
     if args.verify_state:
         assert snapshot == json.loads(args.state.read_text()), "Identita nebo schéma se po restartu změnily"
@@ -79,6 +86,7 @@ print(
     json.dumps(
         {
             "ok": True,
+            "source_id": args.source,
             "version": status["version"],
             "stops": len(stops),
             "departures": len(board["departures"]),

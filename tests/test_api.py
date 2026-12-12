@@ -419,17 +419,26 @@ def test_planned_vehicle_features(timetable, raw, expected):
     assert trip["bikes_allowed"] is expected
 
 
-def test_legacy_database_upgrade_and_reimport(timetable, tmp_path):
+@pytest.mark.parametrize("schema_version", [None, 1, 999])
+def test_unsupported_database_is_rejected_without_writing(timetable, schema_version):
+    import json
     import sqlite3
 
     with sqlite3.connect(timetable.path) as db:
-        db.execute("ALTER TABLE trips DROP COLUMN bikes")
         db.execute("DELETE FROM meta WHERE key='schema_version'")
-    upgraded = Timetable(timetable.directory)
-    assert board(upgraded)[0]["bikes_allowed"] is None
-    assert upgraded.import_zip(archive(tmp_path / "same.zip"))
-    assert upgraded.metadata()["schema_version"] == 2
-    assert not upgraded.import_zip(tmp_path / "same.zip")
+        if schema_version is not None:
+            db.execute("INSERT INTO meta VALUES ('schema_version', ?)", (json.dumps(schema_version),))
+    original = timetable.path.read_bytes()
+    with pytest.raises(ValueError, match="Nepodporovaný formát"):
+        Timetable(timetable.directory)
+    assert timetable.path.read_bytes() == original
+
+
+def test_current_database_opens_without_migration(timetable):
+    original = timetable.path.read_bytes()
+    restored = Timetable(timetable.directory)
+    assert board(restored)[0]["bikes_allowed"] is True
+    assert timetable.path.read_bytes() == original
 
 
 def test_import_reads_planned_vehicle_features(timetable):

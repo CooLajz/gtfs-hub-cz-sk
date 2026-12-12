@@ -4,7 +4,7 @@ Aplikace vyžaduje Home Assistant OS na ARM64 nebo AMD64. Home Assistant Contain
 
 ## Verze a podpora
 
-První vydání aplikace je **0.1.4**. HA stáhne předem sestavený obraz `ghcr.io/coolajz/gtfs-hub-ha` s verzí uvedenou v konfiguraci aplikace. Označení experimentální zůstává do ověření v HA OS; kontejnery byly ověřeny v CI na ARM64 i AMD64.
+První vydání aplikace pod názvem GTFS Hub CZ/SK se připravuje jako **0.2.0**. HA stáhne předem sestavený obraz `ghcr.io/coolajz/gtfs-hub-ha` s verzí uvedenou v konfiguraci aplikace. Označení experimentální zůstává do ověření v HA OS; kontejnery byly ověřeny v CI na ARM64 i AMD64.
 
 ## Stabilní a vývojová varianta
 

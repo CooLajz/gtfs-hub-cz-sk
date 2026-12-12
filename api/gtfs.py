@@ -69,10 +69,13 @@ class Timetable:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.path = self.directory / "schedule.sqlite3"
         if self.path.exists():
-            # Keep an existing timetable readable until the next atomic reimport.
-            with sqlite3.connect(self.path) as db:
-                if "bikes" not in {r[1] for r in db.execute("PRAGMA table_info(trips)")}:
-                    db.execute("ALTER TABLE trips ADD COLUMN bikes INTEGER DEFAULT 0")
+            try:
+                with self.connect() as db:
+                    row = db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
+                    if row is None or json.loads(row[0]) != 2:
+                        raise ValueError("Nepodporovaný formát uloženého jízdního řádu")
+            except (sqlite3.DatabaseError, json.JSONDecodeError) as exc:
+                raise ValueError("Neplatný formát uloženého jízdního řádu") from exc
 
     @property
     def ready(self):

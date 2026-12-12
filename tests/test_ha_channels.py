@@ -21,6 +21,7 @@ def repository(tmp_path, monkeypatch):
     work = tmp_path / "work"
     run("git", "init", "--bare", str(origin))
     run("git", "clone", str(origin), str(work))
+    assert run("git", "remote", "get-url", "origin", cwd=work) == str(origin)
     run("git", "checkout", "-b", "main", cwd=work)
     run("git", "config", "user.name", "Test author", cwd=work)
     run("git", "config", "user.email", "test@example.invalid", cwd=work)
@@ -161,3 +162,20 @@ def test_supervisor_dev_version_order():
     parsed = [awesome(version) for version in versions]
     assert all(version.valid and version.dev for version in parsed)
     assert all(right > left for left, right in zip(parsed, parsed[1:]))
+
+
+def test_delayed_stable_publication_keeps_newer_dev_sources(repository):
+    work, stable_source = repository
+    assert run("git", "remote", "get-url", "origin") == str(work.parent / "origin.git")
+    assert channels.publish("dev", "0.1.5-dev42001", stable_source)
+    run("git", "checkout", "develop")
+    (work / "README.md").write_text("Newer tested feature")
+    run("git", "add", "README.md")
+    run("git", "commit", "-m", "Newer feature")
+    dev_source = run("git", "rev-parse", "HEAD")
+    run("git", "push", "origin", "develop")
+    assert channels.publish("dev", "0.1.5-dev43001", dev_source)
+    assert channels.publish("stable", "0.1.5", stable_source)
+    assert (work / "README.md").read_text() == "Newer tested feature"
+    assert json.loads((work / channels.STABLE / "config.json").read_text())["version"] == "0.1.5"
+    assert json.loads((work / channels.DEV / "channel.json").read_text())["source"] == dev_source

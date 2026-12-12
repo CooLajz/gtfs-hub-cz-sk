@@ -53,12 +53,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose -f compose.web.yaml -f compose.build.yaml build
       - run: docker compose -f compose.web.yaml -f compose.build.yaml up -d
+        env:
+          BRATISLAVA_ENABLED: "true"
       - name: Ověření prvního importu a webové proxy
-        run: python scripts/smoke.py --state /tmp/gtfs-hub-smoke.json
+        run: |
+          python scripts/smoke.py --state /tmp/gtfs-hub-smoke.json
+          python scripts/smoke.py --source bratislava --query "Trnavské mýto" --state /tmp/bratislava-smoke.json
       - name: Ověření restartu a persistentních dat
         run: |
           docker compose -f compose.web.yaml restart api
           python scripts/smoke.py --state /tmp/gtfs-hub-smoke.json --verify-state
+          python scripts/smoke.py --source bratislava --query "Trnavské mýto" --state /tmp/bratislava-smoke.json --verify-state
       - if: failure()
         run: docker compose -f compose.web.yaml logs --tail 100
       - if: always()
@@ -86,27 +91,30 @@ jobs:
           tags: gtfs-hub-ha:test
       - name: První start s datovým adresářem Supervisoru
         run: |
-          mkdir -p /tmp/ids-ha-data
+          mkdir -p /tmp/gtfs-hub-ha-data
           python - <<'PYTEST'
           import json, pathlib
           config = json.loads(pathlib.Path('home-assistant/gtfs_hub/manifest.json').read_text())
-          pathlib.Path('/tmp/ids-ha-data/options.json').write_text(json.dumps(config['options']))
+          config['options']['bratislava_enabled'] = True
+          pathlib.Path('/tmp/gtfs-hub-ha-data/options.json').write_text(json.dumps(config['options']))
           PYTEST
-          chmod 600 /tmp/ids-ha-data/options.json
-          docker run -d --name ids-ha --init --platform linux/${{ matrix.arch }} \
-            -p 127.0.0.1:18080:8080 -v /tmp/ids-ha-data:/data gtfs-hub-ha:test
+          chmod 600 /tmp/gtfs-hub-ha-data/options.json
+          docker run -d --name gtfs-hub-ha --init --platform linux/${{ matrix.arch }} \
+            -p 127.0.0.1:18080:8080 -v /tmp/gtfs-hub-ha-data:/data gtfs-hub-ha:test
           python scripts/smoke.py --api-only --url http://127.0.0.1:18080 --timeout 600 --state /tmp/ha-state.json
-          test "$(stat -c %u /tmp/ids-ha-data/parser/instance-id)" = 10001
+          python scripts/smoke.py --api-only --source bratislava --query "Trnavské mýto" --url http://127.0.0.1:18080 --timeout 600 --state /tmp/ha-bratislava-state.json
+          test "$(stat -c %u /tmp/gtfs-hub-ha-data/parser/instance-id)" = 10001
       - name: Restart a zachování identity
         run: |
-          docker restart ids-ha
+          docker restart gtfs-hub-ha
           python scripts/smoke.py --api-only --url http://127.0.0.1:18080 --timeout 600 --state /tmp/ha-state.json --verify-state
+          python scripts/smoke.py --api-only --source bratislava --query "Trnavské mýto" --url http://127.0.0.1:18080 --timeout 600 --state /tmp/ha-bratislava-state.json --verify-state
       - name: Velikost obrazu
         run: docker image inspect gtfs-hub-ha:test --format '{{.Size}}'
       - if: failure()
-        run: docker logs --tail 100 ids-ha
+        run: docker logs --tail 100 gtfs-hub-ha
       - if: always()
-        run: docker rm -f ids-ha
+        run: docker rm -f gtfs-hub-ha
   dev-version:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest

@@ -107,12 +107,18 @@ def publish(channel, version, source, source_branch="develop", target_branch="ma
                 if parts(previous) > parts(version):
                     print("Nabídka dev se nemění: již je publikováno novější sestavení.")
                     return False
+        copy_source = source
+        dev_metadata = DEV / "channel.json"
+        if channel == "stable" and dev_metadata.exists():
+            published_source = json.loads(dev_metadata.read_text())["source"]
+            if git("merge-base", "--is-ancestor", source, published_source, check=False).returncode == 0:
+                copy_source = published_source
         # Copy tested files, retaining channel metadata and workflow definitions.
         # GITHUB_TOKEN cannot freely edit workflows; source-branch runs use their own definitions.
         git(
             "restore",
             "--source",
-            source,
+            copy_source,
             "--staged",
             "--worktree",
             "--",

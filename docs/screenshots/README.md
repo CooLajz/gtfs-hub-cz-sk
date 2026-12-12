@@ -33,8 +33,8 @@ npm --prefix web run dev -- --port 18766
 V třetím terminálu nainstalujte nástroj mimo repozitář a vytvořte snímky:
 
 ```sh
-npm install --prefix /tmp/ids-docs-tools playwright@1.64.0
-NODE_PATH=/tmp/ids-docs-tools/node_modules node docs/preview/capture.cjs
+npm install --prefix /tmp/gtfs-hub-docs-tools playwright@1.64.0
+NODE_PATH=/tmp/gtfs-hub-docs-tools/node_modules node docs/preview/capture.cjs
 ```
 
 Příkaz přepíše čtyři PNG v tomto adresáři. Po dokončení zastavte oba servery pomocí Ctrl+C. Náhled lze otevřít i ručně na `http://127.0.0.1:18765/docs/preview/`; bez zmrazení času použije aktuální čas prohlížeče.
