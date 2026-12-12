@@ -1,0 +1,44 @@
+{
+  "name": "GTFS Hub CZ/SK",
+  "slug": "gtfs_hub_parser",
+  "description": "Jízdní řády a dostupná realtime data pro integraci Home Assistantu.",
+  "url": "https://github.com/CooLajz/gtfs-hub-cz-sk",
+  "arch": [
+    "aarch64",
+    "amd64"
+  ],
+  "image": "ghcr.io/coolajz/gtfs-hub-ha",
+  "startup": "services",
+  "boot": "auto",
+  "init": true,
+  "stage": "experimental",
+  "backup": "cold",
+  "watchdog": "http://[HOST]:8080/health/live",
+  "ports": {
+    "8080/tcp": null
+  },
+  "ports_description": {
+    "8080/tcp": "Volitelný přístup k API z místní sítě"
+  },
+  "options": {
+    "idsjmk_enabled": true,
+    "idsjmk_gtfs_interval_seconds": 86400,
+    "idsjmk_realtime_enabled": false,
+    "idsjmk_realtime_interval_seconds": 60,
+    "idsjmk_realtime_idle_timeout_seconds": 300,
+    "idsjmk_realtime_max_age_seconds": 180,
+    "bratislava_enabled": false,
+    "bratislava_gtfs_interval_seconds": 86400
+  },
+  "schema": {
+    "idsjmk_enabled": "bool",
+    "idsjmk_gtfs_interval_seconds": "int(3600,)",
+    "idsjmk_realtime_enabled": "bool",
+    "idsjmk_realtime_interval_seconds": "int(15,)",
+    "idsjmk_realtime_idle_timeout_seconds": "int(0,)",
+    "idsjmk_realtime_max_age_seconds": "int(30,)",
+    "bratislava_enabled": "bool",
+    "bratislava_gtfs_interval_seconds": "int(3600,)"
+  },
+  "version": "0.2.0"
+}
