@@ -4,30 +4,74 @@ from pathlib import Path
 
 
 @dataclass(frozen=True)
+class SourceDefinition:
+    name: str
+    timezone: str
+    gtfs_url: str
+    attribution_name: str
+    attribution_url: str
+    enabled: bool = False
+    realtime_url: str = ""
+    data_path: str | None = None
+    attribution_license: str = "CC BY 4.0"
+
+
+SOURCE_DEFINITIONS = {
+    "idsjmk": SourceDefinition(
+        name="IDS JMK", timezone="Europe/Prague",
+        gtfs_url="https://kordis-jmk.cz/gtfs/gtfs.zip",
+        realtime_url="https://kordis-jmk.cz/gtfs/gtfsReal.dat",
+        attribution_name="KORDIS JMK", attribution_url="https://www.idsjmk.cz/a/kontakty.html",
+        enabled=True, data_path=".",
+    ),
+    "bratislava": SourceDefinition(
+        name="Bratislava (MHD)", timezone="Europe/Bratislava",
+        gtfs_url="https://www.arcgis.com/sharing/rest/content/items/aba12fd2cbac4843bc7406151bc66106/data",
+        attribution_name="Dopravný podnik Bratislava",
+        attribution_url="https://data.bratislava.sk/datasets/aba12fd2cbac4843bc7406151bc66106/about",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class SourceSettings:
+    enabled: bool
+    gtfs_url: str
+    gtfs_interval: int = 86400
+    realtime_enabled: bool = False
+    realtime_url: str = ""
+    realtime_interval: int = 60
+    realtime_idle_timeout: int = 300
+    realtime_max_age: int = 180
+
+
+def source_settings():
+    result = {}
+    for source_id, definition in SOURCE_DEFINITIONS.items():
+        prefix = source_id.upper()
+        values = {
+            "enabled": os.getenv(f"{prefix}_ENABLED", str(definition.enabled)).strip().lower() == "true",
+            "gtfs_url": os.getenv(f"{prefix}_GTFS_URL", definition.gtfs_url),
+            "gtfs_interval": max(3600, int(os.getenv(f"{prefix}_GTFS_INTERVAL_SECONDS", "86400"))),
+        }
+        if definition.realtime_url:
+            values.update(
+                realtime_enabled=os.getenv(f"{prefix}_REALTIME_ENABLED", "false").strip().lower() == "true",
+                realtime_url=os.getenv(f"{prefix}_REALTIME_URL", definition.realtime_url),
+                realtime_interval=max(15, int(os.getenv(f"{prefix}_REALTIME_INTERVAL_SECONDS", "60"))),
+                realtime_idle_timeout=max(
+                    0, int(os.getenv(f"{prefix}_REALTIME_IDLE_TIMEOUT_SECONDS", "300"))
+                ),
+                realtime_max_age=max(30, int(os.getenv(f"{prefix}_REALTIME_MAX_AGE_SECONDS", "180"))),
+            )
+        result[source_id] = SourceSettings(**values)
+    return result
+
+
+@dataclass(frozen=True)
 class Settings:
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("DATA_DIR", "data")))
-    gtfs_url: str = field(default_factory=lambda: os.getenv("GTFS_URL", "https://kordis-jmk.cz/gtfs/gtfs.zip"))
-    realtime_enabled: bool = field(
-        default_factory=lambda: os.getenv("REALTIME_ENABLED", "false").strip().lower() == "true"
-    )
-    realtime_url: str = field(
-        default_factory=lambda: os.getenv("REALTIME_URL", "https://kordis-jmk.cz/gtfs/gtfsReal.dat")
-    )
-    gtfs_interval: int = field(
-        default_factory=lambda: max(3600, int(os.getenv("GTFS_INTERVAL_SECONDS", "86400")))
-    )
-    realtime_interval: int = field(
-        default_factory=lambda: max(15, int(os.getenv("REALTIME_INTERVAL_SECONDS", "60")))
-    )
-    realtime_idle_timeout: int = field(
-        default_factory=lambda: max(0, int(os.getenv("REALTIME_IDLE_TIMEOUT_SECONDS", "300")))
-    )
-    realtime_max_age: int = field(
-        default_factory=lambda: max(30, int(os.getenv("REALTIME_MAX_AGE_SECONDS", "180")))
-    )
     download_enabled: bool = field(
         default_factory=lambda: os.getenv("DOWNLOAD_ENABLED", "true").strip().lower() == "true"
     )
-    bratislava_enabled: bool = field(
-        default_factory=lambda: os.getenv("BRATISLAVA_ENABLED", "false").strip().lower() == "true"
-    )
+    sources: dict[str, SourceSettings] = field(default_factory=source_settings)

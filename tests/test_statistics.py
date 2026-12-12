@@ -1,13 +1,14 @@
 import asyncio
 import gzip
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date, datetime
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from api.config import Settings
+from api.config import Settings, source_settings
 from api.downloads import SourceDownloader
 from api.gtfs import TZ
 from api.main import create_app
@@ -231,7 +232,18 @@ def test_realtime_cache_restores_after_restart_without_refreshing_vehicle_timest
             "etag": '"cached"',
         },
     )
-    settings = Settings(data_dir=tmp_path, realtime_enabled=True, realtime_url=URL, download_enabled=False)
+    settings = Settings(
+                   data_dir=tmp_path,
+                   download_enabled=False,
+                   sources={
+                       **source_settings(),
+                       "idsjmk": replace(
+                           source_settings()["idsjmk"],
+                           realtime_enabled=True,
+                           realtime_url=URL,
+                       ),
+                   },
+               )
     app = create_app(settings)
     rt = app.state.realtime
     assert rt.snapshot.timestamp == feed.header.timestamp
@@ -243,7 +255,17 @@ def test_realtime_cache_restores_after_restart_without_refreshing_vehicle_timest
     (tmp_path / "realtime-cache.dat").write_bytes(data)
     assert (
         create_app(
-            Settings(data_dir=tmp_path, realtime_enabled=False, download_enabled=False)
+            Settings(
+                data_dir=tmp_path,
+                download_enabled=False,
+                sources={
+                    **source_settings(),
+                    "idsjmk": replace(
+                        source_settings()["idsjmk"],
+                        realtime_enabled=False,
+                    ),
+                },
+            )
         ).state.realtime.snapshot.timestamp
         == 0
     )
@@ -284,13 +306,19 @@ def test_both_real_http_sources_return_304_after_application_restart(tmp_path):
     thread.start()
     base = f"http://127.0.0.1:{server.server_port}"
     settings = Settings(
-        data_dir=tmp_path / "store",
-        gtfs_url=base + "/gtfs",
-        realtime_url=base + "/rt",
-        realtime_idle_timeout=0,  # Exercise continuous downloads and cache restoration.
-        realtime_enabled=True,
-        download_enabled=True,
-    )
+                   data_dir=tmp_path / "store",
+                   download_enabled=True,
+                   sources={
+                       **source_settings(),
+                       "idsjmk": replace(
+                           source_settings()["idsjmk"],
+                           gtfs_url=base + "/gtfs",
+                           realtime_url=base + "/rt",
+                           realtime_idle_timeout=0,
+                           realtime_enabled=True,
+                       ),
+                   },
+               )
     try:
         for count in (1, 2):
             app = create_app(settings)

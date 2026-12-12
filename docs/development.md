@@ -107,3 +107,10 @@ Piktogramy dopravy a vybavení pocházejí z [Material Design Icons od Pictogram
 Uživatelské postupy patří do [návodu HA](home-assistant.md), provozní nastavení do [provozního návodu](deployment.md) a datové kontrakty do [reference API](api.md). Ve veřejných českých textech používejte vykání.
 
 Obrázky vykreslují skutečné zdrojové soubory karet s umělými daty. [Původ a obnova screenshotů](screenshots/README.md) uvádí postup, omezení a ověření. Při změně karet aktualizujte také jejich obrázky. Postup vydávání a CI je popsán v [releases.md](releases.md).
+
+
+## Přidání dalšího zdroje
+
+Definice zdrojů jsou v `api/config.py` v `SOURCE_DEFINITIONS`. Záznam obsahuje název, časové pásmo, adresy dat a atribuci. API z něj vytvoří samostatný jízdní řád, downloader a cesty `/api/v1/sources/{source_id}/…`. Proměnné prostředí používají identifikátor zdroje velkými písmeny jako předponu. Realtime volby se načítají pouze u zdrojů s definovaným realtime feedem.
+
+Přidejte odpovídající volby do všech Compose variant, `.env.example`, šablony aplikace HA, spouštěče a překladu voleb. Web a integrační průvodce HA si nabídku zapnutých oblastí načítají z `/api/v1/sources`.

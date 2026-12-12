@@ -27,7 +27,7 @@ Seznam oblastí získáte přes `GET /api/v1/sources`. U každé oblasti API vra
 | `/api/v1/sources/idsjmk/trips/{id}?service_date=2026-10-11` | Zastávky konkrétního spoje a dostupná poloha |
 | `/api/v1/sources/idsjmk/vehicles?trip_id=123` | Vozidla, souřadnice a stáří zpráv |
 | `/health/live` | Proces běží |
-| `/health/ready` | Byl dokončen alespoň jeden platný import pro IDS JMK |
+| `/health/ready` | Je připraven alespoň jeden zapnutý zdroj |
 
 Parametry odjezdů: `realtime` (`true` / `false`, výchozí `true`), `limit` 1–100, `horizon` 1–2880 minut, `line` (například `501`), `direction` (přesný název cíle z detailu zastávky), `previous_limit` 0–10 (výchozí 0). Pro konkrétní stanoviště použijte jeho ID v URL. Směry v detailu jsou všechny varianty v platném souboru GTFS, nikoli jen aktuálně jedoucí varianty.
 
@@ -118,7 +118,7 @@ Jde o druh dopravy linky podle jízdního řádu, nikoli ověření aktuálně n
 
 ## Volitelný realtime
 
-Realtime je výchozí vypnutý. Zapněte jej na serveru pomocí `REALTIME_ENABLED=true` a restartujte aplikaci / znovu nasaďte Stack. `REALTIME_ENABLED=false` vypne samotné stahování, zpracování a poskytování realtime; aktualizace statického GTFS pokračují.
+Realtime je výchozí vypnutý. Zapněte jej na serveru pomocí `IDSJMK_REALTIME_ENABLED=true` a restartujte aplikaci / znovu nasaďte Stack. `IDSJMK_REALTIME_ENABLED=false` vypne samotné stahování, zpracování a poskytování realtime; aktualizace statického GTFS pokračují.
 
 Každý klient může realtime vypnout pro konkrétní požadavek parametrem **`realtime=false`**, i když jej server povoluje:
 
@@ -134,9 +134,9 @@ S `realtime=false` se odjezdy **počítají i řadí jen podle jízdního řádu
 
 Při povoleném realtime server standardně čeká na první požadavek, který tato data potřebuje. Po **300 sekundách bez takového požadavku** přestane realtime stahovat. Požadavky s `realtime=false`, healthchecky, statistiky, stav serveru a statické seznamy stahování neprobouzejí ani neprodlužují. Prázdný či neexistující výběr mapy, neexistující filtr spoje a detail spoje mimo časové okno (30 minut před začátkem až dvě hodiny po konci) také neprodlužují aktivitu. Statické GTFS se obnovuje nezávisle.
 
-Relevantní požadavek obnoví aktivitu. Pokud nejsou k dispozici čerstvá data a aktualizace je splatná nebo právě probíhá, čeká nejvýše tři sekundy na společné stažení. S čerstvou cache odpoví ihned a případnou aktualizaci provede na pozadí. Poté dostane dostupná data s dosavadním označením stáří; probíhající stažení pokračuje. Souběžní klienti sdílejí jediný downloader. Mezi pokusy platí `REALTIME_INTERVAL_SECONDS`; při chybách se prodleva zdvojnásobuje až na 15 minut (nebo nastavený interval, je-li delší). Nový dotaz ani restart tuto prodlevu neobchází a úspěch obnoví běžný interval. U HTTP 429/503 se respektuje také `Retry-After` (sekundy nebo HTTP datum), a to i pokud požaduje delší čekání.
+Relevantní požadavek obnoví aktivitu. Pokud nejsou k dispozici čerstvá data a aktualizace je splatná nebo právě probíhá, čeká nejvýše tři sekundy na společné stažení. S čerstvou cache odpoví ihned a případnou aktualizaci provede na pozadí. Poté dostane dostupná data s dosavadním označením stáří; probíhající stažení pokračuje. Souběžní klienti sdílejí jediný downloader. Mezi pokusy platí `IDSJMK_REALTIME_INTERVAL_SECONDS`; při chybách se prodleva zdvojnásobuje až na 15 minut (nebo nastavený interval, je-li delší). Nový dotaz ani restart tuto prodlevu neobchází a úspěch obnoví běžný interval. U HTTP 429/503 se respektuje také `Retry-After` (sekundy nebo HTTP datum), a to i pokud požaduje delší čekání.
 
-Dobu neaktivity nastavuje `REALTIME_IDLE_TIMEOUT_SECONDS` (výchozí `300`); `0` ponechá nepřetržité stahování. Po vypnutí posledního realtime klienta může doběhnout již zahájené stažení a zbývající okno aktivity. Ve `/status` obsahuje `realtime` při povolení také `download_state` (`idle`, `active`, `refreshing`, `disabled`), `idle_timeout_seconds` a `last_requested_at`. Stav `disabled` zde znamená zakázané stahování. Zastaralá cache při uspání není sama o sobě chybou stahování.
+Dobu neaktivity nastavuje `IDSJMK_REALTIME_IDLE_TIMEOUT_SECONDS` (výchozí `300`); `0` ponechá nepřetržité stahování. Po vypnutí posledního realtime klienta může doběhnout již zahájené stažení a zbývající okno aktivity. Ve `/status` obsahuje `realtime` při povolení také `download_state` (`idle`, `active`, `refreshing`, `disabled`), `idle_timeout_seconds` a `last_requested_at`. Stav `disabled` zde znamená zakázané stahování. Zastaralá cache při uspání není sama o sobě chybou stahování.
 
 Při vypnutí obsahuje odpověď odjezdů `realtime_enabled: false`, jízdní řád a `source: "schedule"`. Pole `estimated_departure`, `delay_seconds`, `realtime_updated_at`, `cancelled`, `vehicle_id`, `has_vehicle_position` se v jednotlivých odjezdech **vynechávají**, stejně jako `realtime_stale`, `alerts`, `alerts_stale` a `alerts_updated_at` v celé tabuli. Platí to i pro `previous_departures`. `departure_time` odpovídá `scheduled_departure`; chybějící realtime není chyba ani potvrzení nulového zpoždění.
 
@@ -194,7 +194,7 @@ Statistiky a HTTP validátory se ukládají do `statistics.sqlite3` v `DATA_DIR`
 
 Oba zdroje používají `If-None-Match` a `If-Modified-Since`, pokud zdroj dříve poskytl `ETag` nebo `Last-Modified` a server má odpovídající platná lokální data. HTTP 304 nevyvolá nové zpracování a neposune čas posledního stažení. Bez podpory validátorů se soubor stáhne běžným GETem. Poškozený či neúplný soubor nepřepíše validátory poslední přijaté verze.
 
-Validátory platí pouze pro konkrétní zdrojovou URL a lokální verzi dat. Změna URL, chybějící data nebo neplatná realtime kopie vynutí celé stažení. Realtime kopie se ukládá do `realtime-cache.dat`; při restartu se ověří její otisk. Obnovení z disku ani odpověď 304 **neomlazují čas feedu nebo vozidel**. Posouzení stáří dál používá původní čas poskytovatele. Při `REALTIME_ENABLED=false` se uložená realtime kopie nepoužije.
+Validátory platí pouze pro konkrétní zdrojovou URL a lokální verzi dat. Změna URL, chybějící data nebo neplatná realtime kopie vynutí celé stažení. Realtime kopie se ukládá do `realtime-cache.dat`; při restartu se ověří její otisk. Obnovení z disku ani odpověď 304 **neomlazují čas feedu nebo vozidel**. Posouzení stáří dál používá původní čas poskytovatele. Při `IDSJMK_REALTIME_ENABLED=false` se uložená realtime kopie nepoužije.
 
 ### Data pro mapovou kartu
 

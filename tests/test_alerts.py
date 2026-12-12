@@ -1,4 +1,5 @@
 import time
+from dataclasses import replace
 from datetime import datetime
 
 import httpx
@@ -8,7 +9,7 @@ from test_api import archive
 from test_api import timetable as timetable
 
 from api.alert_text import format_alert_text
-from api.config import Settings
+from api.config import Settings, source_settings
 from api.gtfs import TZ
 from api.main import create_app
 from api.realtime import Realtime
@@ -151,7 +152,17 @@ def test_alert_content_key_and_unsafe_links(timetable):
 
 
 def test_alerts_in_same_json_independent_of_departure_limit(tmp_path):
-    app = create_app(Settings(data_dir=tmp_path / "data", download_enabled=False, realtime_enabled=True))
+    app = create_app(Settings(
+                         data_dir=tmp_path / "data",
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     with TestClient(app) as client:
         app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
         message = feed()
@@ -167,7 +178,17 @@ def test_alerts_in_same_json_independent_of_departure_limit(tmp_path):
 
 
 def test_disabled_realtime_omits_data_even_if_snapshot_is_present(tmp_path):
-    app = create_app(Settings(data_dir=tmp_path / "data", download_enabled=False, realtime_enabled=False))
+    app = create_app(Settings(
+                         data_dir=tmp_path / "data",
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=False,
+                             ),
+                         },
+                     ))
     with TestClient(app) as client:
         app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
         f = feed()
@@ -220,9 +241,15 @@ def test_disabled_realtime_does_not_download_but_gtfs_does(tmp_path, monkeypatch
     app = create_app(
         Settings(
             data_dir=tmp_path / "data",
-            realtime_enabled=False,
-            gtfs_url="https://example.test/schedule",
-            realtime_url="https://example.test/realtime",
+            sources={
+                **source_settings(),
+                "idsjmk": replace(
+                    source_settings()["idsjmk"],
+                    realtime_enabled=False,
+                    gtfs_url="https://example.test/schedule",
+                    realtime_url="https://example.test/realtime",
+                ),
+            },
         )
     )
     with TestClient(app) as client:
@@ -240,8 +267,8 @@ def test_realtime_environment_default_and_opt_in():
     import sys
 
     env = dict(os.environ)
-    env.pop("REALTIME_ENABLED", None)
-    code = "from api.config import Settings; print(Settings().realtime_enabled)"
+    env.pop("IDSJMK_REALTIME_ENABLED", None)
+    code = "from api.config import Settings; print(Settings().sources['idsjmk'].realtime_enabled)"
     assert subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip() == "False"
-    env["REALTIME_ENABLED"] = "true"
+    env["IDSJMK_REALTIME_ENABLED"] = "true"
     assert subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip() == "True"

@@ -6,8 +6,7 @@
         "title": "Připojení k serveru GTFS Hub CZ/SK",
         "description": "Zadejte adresu svého serveru, například http://192.168.1.10:8080.",
         "data": {
-          "base_url": "Adresa serveru",
-          "source_id": "Oblast"
+          "base_url": "Adresa serveru"
         }
       },
       "reconfigure": {
@@ -16,6 +15,13 @@
         "data": {
           "base_url": "Adresa serveru"
         }
+      },
+      "source": {
+        "title": "Výběr dopravní oblasti",
+        "description": "Vyberte zdroj zapnutý na připojeném serveru.",
+        "data": {
+          "source_id": "Oblast"
+        }
       }
     },
     "error": {
@@ -23,7 +29,8 @@
       "invalid_url": "Zadejte HTTP(S) adresu bez přihlašovacích údajů.",
       "not_ready": "Server právě připravuje jízdní řády. Zkuste to za chvíli.",
       "no_stops": "Žádná zastávka nebyla nalezena.",
-      "wrong_source": "Adresa patří jiné instanci serveru. Přidejte ji jako nový zdroj."
+      "wrong_source": "Adresa patří jiné instanci serveru. Přidejte ji jako nový zdroj.",
+      "no_sources": "Na serveru není zapnutý žádný zdroj jízdních řádů. Zapněte jej v nastavení parseru."
     },
     "abort": {
       "already_configured": "Tento zdroj již je nastavený. Další tabuli přidejte pod existujícím zdrojem.",

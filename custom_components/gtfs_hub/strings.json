@@ -6,8 +6,7 @@
         "title": "Connect to GTFS Hub CZ/SK",
         "description": "Enter your server URL, for example http://192.168.1.10:8080.",
         "data": {
-          "base_url": "Server URL",
-          "source_id": "Transport network"
+          "base_url": "Server URL"
         }
       },
       "reconfigure": {
@@ -16,6 +15,13 @@
         "data": {
           "base_url": "Server URL"
         }
+      },
+      "source": {
+        "title": "Select transport network",
+        "description": "Select a source enabled on the connected server.",
+        "data": {
+          "source_id": "Transport network"
+        }
       }
     },
     "error": {
@@ -23,7 +29,8 @@
       "invalid_url": "Enter an HTTP(S) URL without credentials.",
       "not_ready": "The server is importing timetables. Try again shortly.",
       "no_stops": "No stops found.",
-      "wrong_source": "This URL belongs to another server instance. Add it as a new source."
+      "wrong_source": "This URL belongs to another server instance. Add it as a new source.",
+      "no_sources": "No timetable source is enabled on the server. Enable a source in the parser settings."
     },
     "abort": {
       "already_configured": "This source is already configured. Add another board under the existing source.",

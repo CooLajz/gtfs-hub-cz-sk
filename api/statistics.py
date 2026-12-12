@@ -193,7 +193,7 @@ class StatisticsMiddleware:
             path = path.removeprefix(root_path)
         if scope["type"] != "http" or not path.startswith("/api/"):
             return await self.app(scope, receive, send)
-        if (b"x-gtfs-hub-client", b"web") in scope.get("headers", []):
+        if self.statistics is None or (b"x-gtfs-hub-client", b"web") in scope.get("headers", []):
             return await self.app(scope, receive, send)
         status = 500
 

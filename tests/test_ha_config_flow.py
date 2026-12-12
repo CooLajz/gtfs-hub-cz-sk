@@ -125,8 +125,13 @@ def test_source_flow_creates_source_without_board_and_rejects_duplicate():
              patch.object(flow, 'async_set_unique_id', new=AsyncMock()) as unique, \
              patch.object(flow, '_abort_if_unique_id_configured') as duplicate:
             client.return_value.get = AsyncMock(return_value={'ready': True, 'instance_id': 'server-a'})
-            result = await flow.async_step_user({'base_url': 'http://example.test/'})
-            assert result['data'] == {'base_url': 'http://example.test', 'instance_id': 'server-a'}
+            client.return_value.list_sources = AsyncMock(return_value=[{'id': 'idsjmk', 'name': 'IDS JMK'}])
+            form = await flow.async_step_user({'base_url': 'http://example.test/'})
+            assert form['step_id'] == 'source'
+            result = await flow.async_step_source({'source_id': 'idsjmk'})
+            assert result['data'] == {
+                'base_url': 'http://example.test', 'instance_id': 'server-a', 'source_id': 'idsjmk',
+            }
             unique.assert_awaited_once_with('server-a')
             duplicate.assert_called_once()
             client.return_value.get.assert_awaited_once_with('status')
@@ -311,7 +316,7 @@ def test_map_trip_geometry_does_not_request_realtime():
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("source_id", ["idsjmk", "bratislava"])
+@pytest.mark.parametrize("source_id", ["idsjmk", "bratislava", "future_source"])
 def test_source_selection_routes_status_and_boards(source_id):
     async def run():
         flow = ConfigFlow()
@@ -322,7 +327,10 @@ def test_source_selection_routes_status_and_boards(source_id):
              patch.object(flow, 'async_set_unique_id', new=AsyncMock()), \
              patch.object(flow, '_abort_if_unique_id_configured'):
             client.return_value.get = AsyncMock(return_value={'instance_id': source_id})
-            result = await flow.async_step_user({'base_url': 'http://example.test', 'source_id': source_id})
+            client.return_value.list_sources = AsyncMock(return_value=[{'id': source_id, 'name': source_id}])
+            form = await flow.async_step_user({'base_url': 'http://example.test'})
+            assert form['step_id'] == 'source'
+            result = await flow.async_step_source({'source_id': source_id})
             assert client.call_args.args[2] == source_id
             assert result['data'].get('source_id', 'idsjmk') == source_id
             board_flow = BoardSubentryFlow()
@@ -360,4 +368,18 @@ def test_platform_is_kept_in_board_title():
         form = await flow.async_step_stop({'stop_id': '2'})
         assert form['step_id'] == 'board'
         assert flow.settings['stop_name'] == 'Trnavské mýto · B'
+    asyncio.run(run())
+
+
+def test_source_flow_reports_no_enabled_sources():
+    async def run():
+        flow = ConfigFlow()
+        flow.context = {"source": "user"}
+        flow.hass = Mock()
+        with patch('custom_components.gtfs_hub.config_flow.async_get_clientsession'), \
+             patch('custom_components.gtfs_hub.config_flow.Client') as client:
+            client.return_value.list_sources = AsyncMock(return_value=[])
+            form = await flow.async_step_user({'base_url': 'http://example.test'})
+        assert form['step_id'] == 'user'
+        assert form['errors'] == {'base': 'no_sources'}
     asyncio.run(run())

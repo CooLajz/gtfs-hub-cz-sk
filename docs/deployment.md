@@ -67,19 +67,22 @@ Samotná kontrola změn Gitu v Portaineru nezaručuje nasazení nového obrazu: 
 
 | Proměnná | Výchozí hodnota | Význam |
 | --- | --- | --- |
-| `DATA_DIR` | `data` (v obrazu `/data`) | Persistentní data |
-| `BRATISLAVA_ENABLED` | `false` | Zapne samostatný import plánovaných jízdních řádů MHD Bratislava |
-| `GTFS_URL` | Přímá adresa KORDIS níže | Zdroj jízdních řádů |
-| `REALTIME_ENABLED` | `false` | `true` zapne stahování realtime, odhady, polohy a upozornění |
-| `REALTIME_URL` | Přímá adresa KORDIS níže | Zdroj realtime |
-| `GTFS_INTERVAL_SECONDS` | `86400` | Kontrola jízdních řádů každých 24 hodin, minimum 3600 s |
-| `REALTIME_INTERVAL_SECONDS` | `60` | Kontrola realtime při aktivitě klientů, minimum 15 s |
-| `REALTIME_IDLE_TIMEOUT_SECONDS` | `300` | Uspání po neaktivitě; `0` ponechá nepřetržité stahování |
-| `REALTIME_MAX_AGE_SECONDS` | `180` | Maximální stáří použitelných realtime zpráv |
-| `DOWNLOAD_ENABLED` | `true` | `false` vypne stahování pro izolované testy |
+| `DATA_DIR` | `data` (v obrazu `/data`) | Persistentní data všech zdrojů |
+| `IDSJMK_ENABLED` | `true` | Zapne zdroj IDS JMK |
+| `IDSJMK_GTFS_INTERVAL_SECONDS` | `86400` | Kontrola jízdních řádů IDS JMK, minimum 3600 s |
+| `IDSJMK_REALTIME_ENABLED` | `false` | Zapne realtime IDS JMK |
+| `IDSJMK_REALTIME_INTERVAL_SECONDS` | `60` | Kontrola realtime IDS JMK při aktivitě klientů, minimum 15 s |
+| `IDSJMK_REALTIME_IDLE_TIMEOUT_SECONDS` | `300` | Uspání realtime IDS JMK po neaktivitě; `0` znamená nepřetržité stahování |
+| `IDSJMK_REALTIME_MAX_AGE_SECONDS` | `180` | Maximální stáří realtime IDS JMK, minimum 30 s |
+| `BRATISLAVA_ENABLED` | `false` | Zapne zdroj MHD Bratislava |
+| `BRATISLAVA_GTFS_INTERVAL_SECONDS` | `86400` | Kontrola jízdních řádů Bratislavy, minimum 3600 s |
 
-Intervaly můžete změnit v Portaineru v části **Environment variables** daného Stacku pomocí `GTFS_INTERVAL_SECONDS` a `REALTIME_INTERVAL_SECONDS` (hodnoty v sekundách). Pokud proměnné neuvedete, použije se 86400 a 60 sekund. Po změně znovu nasaďte Stack. Při prvním startu bez cache se jízdní řád načte ihned. Při restartu s platnou cache se dodrží uložený čas další kontroly. Povolený realtime standardně čeká na první požadavek klienta, který jej potřebuje; po pěti minutách bez takového požadavku se uspí. Parametr API `realtime=false`, statistiky ani healthchecky aktivitu neprodlužují. `REALTIME_IDLE_TIMEOUT_SECONDS=0` obnoví nepřetržité stahování od startu. Interval určuje prodlevu mezi dokončením obnovy a dalším stažením; při chybách realtime se prodlužuje až na 15 minut (nebo nastavený interval, je-li delší). Po neúspěšném stažení GTFS se pokus opakuje za 60 sekund a při dalších chybách se čekání zdvojnásobuje až na hodinu. Oba zdroje respektují `Retry-After` u HTTP 429/503 a čekání přetrvá restart. Obnova webové tabule a HA integrace z API zůstává každých 30 sekund.
+Každý zdroj má vlastní interval obnovování. Pro samotnou Bratislavu nastavte `IDSJMK_ENABLED=false` a `BRATISLAVA_ENABLED=true`. Vypnutí zdroje zastaví jeho stahování a odebere jej z nabídky API, webu a nově přidávaných připojení HA. Data vypnutého zdroje se zachovají pro opětovné zapnutí. Při vypnutí všech zdrojů API vrátí prázdný seznam a `/health/ready` stav 503. Proces dál běží a `/health/live` vrací 200. Healthcheck samostatného API kontejneru používá readiness, takže Docker tento neaktivní stav označí jako `unhealthy`. Aplikace HA sleduje živost procesu.
 
-Realtime je **výchozí vypnutý**. Pro jeho použití nastavte v `.env` nebo v Portaineru `REALTIME_ENABLED=true` a znovu nasaďte Stack. Nastavení platí pro všechny přiložené Compose varianty. Hodnota `false` nebo neuvedená proměnná znamená provoz pouze podle jízdního řádu: realtime se nestahuje, odjezdy neobsahují odhady, zpoždění, polohy ani upozornění. Web nabídne mapu zastávek spoje bez vozidel. Statické GTFS se nadále obnovuje podle `GTFS_INTERVAL_SECONDS`.
+Přímé spuštění API dovoluje také přepsat adresy pomocí `IDSJMK_GTFS_URL`, `IDSJMK_REALTIME_URL` a `BRATISLAVA_GTFS_URL`. V Compose jsou ponechány oficiální zdroje.
 
-Stejný obsah GTFS se znovu neimportuje. Nový archiv se zkontroluje a importuje do oddělené databáze, která pak atomicky nahradí původní. Při chybě zůstává poslední funkční jízdní řád. Realtime snapshot se pravidelně nahrazuje, nepersistuje se přes restart.
+Intervaly můžete změnit v Portaineru v části **Environment variables** daného Stacku pomocí `IDSJMK_GTFS_INTERVAL_SECONDS` a `IDSJMK_REALTIME_INTERVAL_SECONDS` (hodnoty v sekundách). Pokud proměnné neuvedete, použije se 86400 a 60 sekund. Po změně znovu nasaďte Stack. Při prvním startu bez cache se jízdní řád načte ihned. Při restartu s platnou cache se dodrží uložený čas další kontroly. Povolený realtime standardně čeká na první požadavek klienta, který jej potřebuje; po pěti minutách bez takového požadavku se uspí. Parametr API `realtime=false`, statistiky ani healthchecky aktivitu neprodlužují. `IDSJMK_REALTIME_IDLE_TIMEOUT_SECONDS=0` obnoví nepřetržité stahování od startu. Interval určuje prodlevu mezi dokončením obnovy a dalším stažením; při chybách realtime se prodlužuje až na 15 minut (nebo nastavený interval, je-li delší). Po neúspěšném stažení GTFS se pokus opakuje za 60 sekund a při dalších chybách se čekání zdvojnásobuje až na hodinu. Oba zdroje respektují `Retry-After` u HTTP 429/503 a čekání přetrvá restart. Obnova webové tabule a HA integrace z API zůstává každých 30 sekund.
+
+Realtime je **výchozí vypnutý**. Pro jeho použití nastavte v `.env` nebo v Portaineru `IDSJMK_REALTIME_ENABLED=true` a znovu nasaďte Stack. Nastavení platí pro všechny přiložené Compose varianty. Hodnota `false` nebo neuvedená proměnná znamená provoz pouze podle jízdního řádu: realtime se nestahuje, odjezdy neobsahují odhady, zpoždění, polohy ani upozornění. Web nabídne mapu zastávek spoje bez vozidel. Statické GTFS se nadále obnovuje podle `IDSJMK_GTFS_INTERVAL_SECONDS`.
+
+Stejný obsah GTFS se znovu neimportuje. Nový archiv se zkontroluje a importuje do oddělené databáze, která pak atomicky nahradí původní. Při chybě zůstává poslední funkční jízdní řád. Realtime snapshot se pravidelně nahrazuje a ověřená cache se obnovuje po restartu.

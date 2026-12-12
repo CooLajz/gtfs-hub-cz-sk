@@ -1,24 +1,36 @@
 {
   "configuration": {
-    "realtime_enabled": {
-      "name": "Realtime data",
-      "description": "Zapněte stahování zpoždění, poloh vozidel a upozornění."
+    "idsjmk_enabled": {
+      "name": "IDS JMK — zapnout zdroj",
+      "description": "Zapněte stahování jízdních řádů IDS JMK."
     },
-    "gtfs_interval_seconds": {
-      "name": "Obnova jízdních řádů",
+    "idsjmk_gtfs_interval_seconds": {
+      "name": "IDS JMK — obnova jízdních řádů",
       "description": "Zadejte interval v sekundách, nejméně 3600. Výchozí hodnota je 86400 (24 hodin)."
     },
-    "realtime_interval_seconds": {
-      "name": "Obnova realtime dat",
+    "idsjmk_realtime_enabled": {
+      "name": "IDS JMK — realtime data",
+      "description": "Zapněte stahování zpoždění, poloh vozidel a upozornění IDS JMK."
+    },
+    "idsjmk_realtime_interval_seconds": {
+      "name": "IDS JMK — obnova realtime dat",
       "description": "Zadejte interval v sekundách, nejméně 15. Výchozí hodnota je 60."
     },
-    "realtime_max_age_seconds": {
-      "name": "Maximální stáří realtime dat",
+    "idsjmk_realtime_idle_timeout_seconds": {
+      "name": "IDS JMK — uspání realtime",
+      "description": "Zadejte dobu neaktivity v sekundách. Výchozí hodnota je 300. Hodnota 0 ponechá stahování nepřetržitě zapnuté."
+    },
+    "idsjmk_realtime_max_age_seconds": {
+      "name": "IDS JMK — maximální stáří realtime dat",
       "description": "Zadejte limit v sekundách, nejméně 30. Výchozí hodnota je 180."
     },
     "bratislava_enabled": {
-      "name": "MHD Bratislava",
+      "name": "MHD Bratislava — zapnout zdroj",
       "description": "Zapněte stahování plánovaných odjezdů MHD Bratislava."
+    },
+    "bratislava_gtfs_interval_seconds": {
+      "name": "MHD Bratislava — obnova jízdních řádů",
+      "description": "Zadejte interval v sekundách, nejméně 3600. Výchozí hodnota je 86400 (24 hodin)."
     }
   },
   "network": {

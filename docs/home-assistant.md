@@ -28,7 +28,7 @@ Potřebujete **běžící parser/API**, **integraci GTFS Hub CZ/SK** a **kartu v
 | Home Assistant Container nebo vlastní Docker server | Spusťte API podle [návodu pro Docker / Portainer](deployment.md). Obchod s aplikacemi HA OS zde není k dispozici. |
 | API už běží jinde v domácí síti | Připravte si jeho adresu včetně portu a pokračujte instalací integrace. |
 
-**Chcete pouze plánované odjezdy?** Výchozí nastavení stačí. **Chcete i polohy, odhady zpoždění a upozornění?** V aplikaci Parser povolte `realtime_enabled` a restartujte ji; v Dockeru nastavte `REALTIME_ENABLED=true` a znovu nasaďte Stack. Čerstvá data nemusejí být dostupná pro každý spoj.
+**Chcete pouze plánované odjezdy?** Výchozí nastavení stačí. **Chcete i polohy, odhady zpoždění a upozornění?** V aplikaci Parser povolte `idsjmk_realtime_enabled` a restartujte ji; v Dockeru nastavte `IDSJMK_REALTIME_ENABLED=true` a znovu nasaďte Stack. Čerstvá data nemusejí být dostupná pro každý spoj.
 
 První import může chvíli trvat. Vyčkejte na jeho dokončení v protokolu parseru. Pro integraci na stejném HA OS použijte adresu z řádku „Adresa API pro integraci na tomto HA“. U samostatného serveru použijte jeho adresu dostupnou z HA. `localhost` označuje samotný Home Assistant, nikoli jiný server.
 
@@ -201,11 +201,11 @@ entities:
   - sensor.gtfs_hub_prace
 ```
 
-Nahraďte příklady skutečnými ID senzorů. Pole `entities` je dostupné i ve vizuálním editoru, YAML není nutný. Po aktualizaci integrace restartujte Home Assistant a obnovte stránku; JavaScript karty se registruje automaticky stejně jako u odjezdové tabule. Podpora upozornění vyžaduje aktualizované API i integraci a na serveru `REALTIME_ENABLED=true`.
+Nahraďte příklady skutečnými ID senzorů. Pole `entities` je dostupné i ve vizuálním editoru, YAML není nutný. Po aktualizaci integrace restartujte Home Assistant a obnovte stránku; JavaScript karty se registruje automaticky stejně jako u odjezdové tabule. Podpora upozornění vyžaduje aktualizované API i integraci a na serveru `IDSJMK_REALTIME_ENABLED=true`.
 
 Nedostupný senzor, zastaralý feed, starší API bez podpory upozornění a záměrně vypnutý realtime mají odlišný popisek. Upozornění z neaktuálních zdrojů se nezobrazují jako platná; zbývající aktuální senzory se dále používají. Prázdný seznam při nedostupném zdroji nepotvrzuje provoz bez omezení. U linkových upozornění ověřte dopad na zastávku v původním textu.
 
-Při výchozím `REALTIME_ENABLED=false` funguje běžná odjezdová karta pouze s jízdním řádem a v zápatí uvádí „Jízdní řád · realtime vypnutý“. Nevyžaduje polohy ani zpoždění. Pro tento režim není potřeba přidávat kartu upozornění.
+Při výchozím `IDSJMK_REALTIME_ENABLED=false` funguje běžná odjezdová karta pouze s jízdním řádem a v zápatí uvádí „Jízdní řád · realtime vypnutý“. Nevyžaduje polohy ani zpoždění. Pro tento režim není potřeba přidávat kartu upozornění.
 
 Volba **Zobrazit číslo linky** (`show_line_number`, výchozí `true`) skrývá číslo nezávisle na piktogramu druhu dopravy. Hodí se například pro zastávku s jedinou linkou. Pokud skryjete číslo i piktogram, celý sloupec zmizí a uvolní prostor pro název směru. Při skrytém čísle a neznámém druhu dopravy všech viditelných spojů se prázdný sloupec rovněž nezobrazuje. Nastavení ovlivňuje pouze vzhled karty, nikoli filtry nebo data senzoru.
 

@@ -14,38 +14,51 @@ spec.loader.exec_module(launcher)
 
 
 def test_supervisor_defaults_match_api(monkeypatch):
-    config = json.loads((APP / "manifest.json").read_text())
-    environment = launcher.options_environment(config["options"])
-    for key, value in environment.items():
-        monkeypatch.setenv(key, value)
     from api.config import Settings
 
+    manifest = json.loads((APP / "manifest.json").read_text())
+    environment = launcher.options_environment(manifest["options"])
+    for key, value in environment.items():
+        monkeypatch.setenv(key, value)
     settings = Settings()
-    assert settings.realtime_enabled is False
-    assert settings.gtfs_interval == 86400
-    assert settings.realtime_interval == 60
-    assert settings.realtime_max_age == 180
-    assert settings.realtime_idle_timeout == 300
+    jmk, bratislava = settings.sources["idsjmk"], settings.sources["bratislava"]
+    assert jmk.enabled and not jmk.realtime_enabled
+    assert not bratislava.enabled
+    assert jmk.gtfs_interval == bratislava.gtfs_interval == 86400
+    assert (jmk.realtime_interval, jmk.realtime_max_age, jmk.realtime_idle_timeout) == (60, 180, 300)
     assert launcher.options_environment({}) == environment
+    assert manifest["options"].keys() == manifest["schema"].keys()
+    labels = json.loads((APP / "translations/cs.json").read_text())["configuration"]
+    assert labels.keys() == manifest["schema"].keys()
 
 
-def test_custom_options():
-    assert launcher.options_environment({
-        "realtime_enabled": True, "gtfs_interval_seconds": 3600,
-        "realtime_interval_seconds": 15, "realtime_max_age_seconds": 30,
-    }) == {
-        "REALTIME_ENABLED": "true", "BRATISLAVA_ENABLED": "false", "GTFS_INTERVAL_SECONDS": "3600",
-        "REALTIME_INTERVAL_SECONDS": "15", "REALTIME_MAX_AGE_SECONDS": "30",
-        "REALTIME_IDLE_TIMEOUT_SECONDS": "300",
-    }
+def test_custom_options(monkeypatch):
+    from api.config import Settings
+
+    environment = launcher.options_environment({
+        "idsjmk_enabled": False, "idsjmk_realtime_enabled": True,
+        "idsjmk_gtfs_interval_seconds": 3600,
+        "idsjmk_realtime_interval_seconds": 15, "idsjmk_realtime_max_age_seconds": 30,
+        "bratislava_enabled": True, "bratislava_gtfs_interval_seconds": 7200,
+    })
+    for key, value in environment.items():
+        monkeypatch.setenv(key, value)
+    settings = Settings()
+    jmk, bratislava = settings.sources["idsjmk"], settings.sources["bratislava"]
+    assert not jmk.enabled and bratislava.enabled
+    assert jmk.realtime_enabled and not bratislava.realtime_enabled
+    assert jmk.gtfs_interval == 3600 and bratislava.gtfs_interval == 7200
+    assert (jmk.realtime_interval, jmk.realtime_max_age) == (15, 30)
 
 
 @pytest.mark.parametrize("options", [
-    {"realtime_idle_timeout_seconds": -1}, {"realtime_idle_timeout_seconds": True},
-    [], None, {"realtime_enabled": "false"}, {"realtime_enabled": 1},
-    {"gtfs_interval_seconds": 3599}, {"realtime_interval_seconds": 14},
-    {"realtime_max_age_seconds": 29}, {"gtfs_interval_seconds": True},
-    {"realtime_interval_seconds": "60"}, {"realtime_max_age_seconds": 60.5},
+    {"idsjmk_realtime_idle_timeout_seconds": -1}, {"idsjmk_realtime_idle_timeout_seconds": True},
+    [], None, {"idsjmk_realtime_enabled": "false"}, {"idsjmk_enabled": 1},
+    {"idsjmk_gtfs_interval_seconds": 3599}, {"bratislava_gtfs_interval_seconds": 3599},
+    {"idsjmk_realtime_interval_seconds": 14}, {"idsjmk_realtime_max_age_seconds": 29},
+    {"idsjmk_gtfs_interval_seconds": True}, {"bratislava_enabled": "true"},
+    {"idsjmk_realtime_interval_seconds": "60"}, {"idsjmk_realtime_max_age_seconds": 60.5},
+    {"realtime_enabled": True}, {"gtfs_interval_seconds": 86400},
 ])
 def test_invalid_options_fail_before_start(options):
     with pytest.raises(ValueError):
@@ -56,12 +69,14 @@ def test_settings_read_environment_when_constructed(monkeypatch, tmp_path):
     from api.config import Settings
 
     before = Settings()
-    monkeypatch.setenv("REALTIME_ENABLED", "true")
+    monkeypatch.setenv("IDSJMK_ENABLED", "false")
+    monkeypatch.setenv("IDSJMK_REALTIME_ENABLED", "true")
     monkeypatch.setenv("BRATISLAVA_ENABLED", "true")
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("GTFS_INTERVAL_SECONDS", "7200")
+    monkeypatch.setenv("BRATISLAVA_GTFS_INTERVAL_SECONDS", "7200")
     after = Settings()
-    assert after.realtime_enabled and after.bratislava_enabled
+    assert not after.sources["idsjmk"].enabled
+    assert after.sources["idsjmk"].realtime_enabled and after.sources["bratislava"].enabled
     assert after.data_dir == tmp_path
-    assert after.gtfs_interval == 7200
+    assert after.sources["bratislava"].gtfs_interval == 7200
     assert before.data_dir != after.data_dir

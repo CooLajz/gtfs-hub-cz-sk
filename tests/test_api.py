@@ -1,13 +1,14 @@
 import csv
 import io
 import zipfile
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
 from google.transit import gtfs_realtime_pb2 as pb
 
-from api.config import Settings
+from api.config import Settings, source_settings
 from api.gtfs import SCHEMA_VERSION, TZ, Timetable, normalize_stop, seconds, service_epoch
 from api.main import create_app
 from api.realtime import Realtime, Snapshot
@@ -273,7 +274,17 @@ def test_feed_parsing(monkeypatch):
 
 
 def test_api_readiness_missing_ids_and_bounds(tmp_path):
-    app = create_app(Settings(data_dir=tmp_path / "app", download_enabled=False, realtime_enabled=True))
+    app = create_app(Settings(
+                         data_dir=tmp_path / "app",
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     with TestClient(app) as client:
         assert client.get("/health/live").status_code == 200
         assert client.get("/health/ready").status_code == 503
@@ -399,7 +410,17 @@ def test_map_badge_rejects_unusable_position(timetable, unusable):
 
 
 def test_previous_api_schema_and_bounds(tmp_path):
-    app = create_app(Settings(data_dir=tmp_path / "app", download_enabled=False, realtime_enabled=True))
+    app = create_app(Settings(
+                         data_dir=tmp_path / "app",
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     with TestClient(app) as client:
         app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
         for value in (-1, 11):
@@ -466,7 +487,17 @@ def test_source_outage_keeps_imported_schedule(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "api.main.httpx.AsyncClient", lambda **kwargs: real_client(transport=transport, **kwargs)
     )
-    app = create_app(Settings(data_dir=tmp_path / "app", download_enabled=True, realtime_enabled=True))
+    app = create_app(Settings(
+                         data_dir=tmp_path / "app",
+                         download_enabled=True,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
     with TestClient(app) as client:
         client.get(f"{JMK_API}/vehicles")  # Realtime starts only on demand.
@@ -593,7 +624,17 @@ def test_transport_fields_survive_api_serialization(tmp_path, monkeypatch):
             return at("2026-10-11T13:55:00").astimezone(tz)
 
     monkeypatch.setattr("api.main.datetime", FixedDatetime)
-    app = create_app(Settings(data_dir=tmp_path / "app", download_enabled=False, realtime_enabled=True))
+    app = create_app(Settings(
+                         data_dir=tmp_path / "app",
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     with TestClient(app) as client:
         app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
         board_response = client.get(f"{JMK_API}/stops/P/departures?previous_limit=1").json()
@@ -652,7 +693,17 @@ def test_map_previous_service_day_and_calendar(timetable):
 
 
 def test_map_api_contract(tmp_path):
-    app = create_app(Settings(data_dir=tmp_path / "app", download_enabled=False, realtime_enabled=False))
+    app = create_app(Settings(
+                         data_dir=tmp_path / "app",
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=False,
+                             ),
+                         },
+                     ))
     with TestClient(app) as client:
         assert client.get(f"{JMK_API}/map/routes").status_code == 503
         app.state.timetable.import_zip(archive(tmp_path / "feed.zip"))
@@ -698,7 +749,16 @@ def test_schedule_only_requests_never_wake_downloader(tmp_path, monkeypatch, ser
 
     update = AsyncMock(return_value=True)
     monkeypatch.setattr('api.main.SourceDownloader.update', update)
-    app = create_app(Settings(data_dir=tmp_path / 'app', realtime_enabled=server_realtime))
+    app = create_app(Settings(
+                         data_dir=tmp_path / 'app',
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=server_realtime,
+                             ),
+                         },
+                     ))
     app.state.timetable.import_zip(archive(tmp_path / 'feed.zip'))
     with TestClient(app) as client:
         for path in (
@@ -739,7 +799,16 @@ def test_realtime_endpoints_wake_one_shared_download(tmp_path, monkeypatch, path
 
     update = AsyncMock(return_value=True)
     monkeypatch.setattr('api.main.SourceDownloader.update', update)
-    app = create_app(Settings(data_dir=tmp_path / 'app', realtime_enabled=True))
+    app = create_app(Settings(
+                         data_dir=tmp_path / 'app',
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     app.state.timetable.import_zip(archive(tmp_path / 'feed.zip'))
     with TestClient(app) as client:
         assert client.get(f'{JMK_API}/status').json()['realtime']['download_state'] == 'idle'
@@ -763,7 +832,17 @@ def test_opt_out_ignores_warm_cache_and_recomputes_departures(tmp_path, monkeypa
 
     monkeypatch.setattr('api.main.datetime', FixedDatetime)
     monkeypatch.setattr('api.realtime.time.time', lambda: now.timestamp())
-    app = create_app(Settings(data_dir=tmp_path / 'app', realtime_enabled=True, download_enabled=False))
+    app = create_app(Settings(
+                         data_dir=tmp_path / 'app',
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     app.state.timetable.import_zip(archive(tmp_path / 'feed.zip'))
     feed = pb.FeedMessage()
     feed.header.gtfs_realtime_version = '2.0'
@@ -808,7 +887,16 @@ def test_irrelevant_trip_and_map_queries_do_not_extend_downloads(tmp_path, monke
     update = AsyncMock(return_value=True)
     monkeypatch.setattr('api.main.SourceDownloader.update', update)
     monkeypatch.setattr('api.main.time.time', lambda: at('2026-10-13T14:00:00').timestamp())
-    app = create_app(Settings(data_dir=tmp_path / 'app', realtime_enabled=True))
+    app = create_app(Settings(
+                         data_dir=tmp_path / 'app',
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     app.state.timetable.import_zip(archive(tmp_path / 'feed.zip'))
     with TestClient(app) as client:
         for path in (f'{JMK_API}/vehicles?trip_id=missing',
@@ -824,7 +912,17 @@ def test_irrelevant_trip_and_map_queries_do_not_extend_downloads(tmp_path, monke
 def test_board_uses_one_snapshot_if_feed_changes_during_response(tmp_path, monkeypatch):
     import time
 
-    app = create_app(Settings(data_dir=tmp_path / 'app', realtime_enabled=True, download_enabled=False))
+    app = create_app(Settings(
+                         data_dir=tmp_path / 'app',
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     app.state.timetable.import_zip(archive(tmp_path / 'feed.zip'))
     stamp = int(time.time())
     app.state.realtime.snapshot = Snapshot(stamp, stamp)
@@ -886,7 +984,16 @@ def test_concurrent_http_clients_share_one_upstream_refresh(tmp_path, monkeypatc
     import httpx
 
     calls = []
-    app = create_app(Settings(data_dir=tmp_path / 'app', realtime_enabled=True))
+    app = create_app(Settings(
+                         data_dir=tmp_path / 'app',
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     app.state.timetable.import_zip(archive(tmp_path / 'feed.zip'))
 
     async def update(self, client, source, *args, **kwargs):
@@ -917,10 +1024,20 @@ def test_restart_does_not_bypass_upstream_retry_after(tmp_path, monkeypatch):
     from api.downloads import source_key
     from api.statistics import Statistics
 
-    settings = Settings(data_dir=tmp_path / 'app', realtime_enabled=True)
+    settings = Settings(
+                   data_dir=tmp_path / 'app',
+                   sources={
+                       **source_settings(),
+                       "idsjmk": replace(
+                           source_settings()["idsjmk"],
+                           realtime_enabled=True,
+                       ),
+                   },
+               )
     settings.data_dir.mkdir()
     stats = Statistics(settings.data_dir)
-    for name, url in (('gtfs', settings.gtfs_url), ('realtime', settings.realtime_url)):
+    jmk = settings.sources["idsjmk"]
+    for name, url in (('gtfs', jmk.gtfs_url), ('realtime', jmk.realtime_url)):
         stats.record(name, state={
             'url_key': source_key(url), 'next_check_at': time.time() + 7200,
             'last_error': 'HTTPStatusError', 'consecutive_errors': 1,
@@ -945,7 +1062,17 @@ def test_invalid_vehicle_timestamp_is_skipped_without_breaking_api(tmp_path, bad
 
     now = int(time.time())
     values = {'milliseconds': now * 1000, 'overflow': 2**64 - 1, 'future': now + 120}
-    app = create_app(Settings(data_dir=tmp_path / 'app', download_enabled=False, realtime_enabled=True))
+    app = create_app(Settings(
+                         data_dir=tmp_path / 'app',
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                         },
+                     ))
     app.state.timetable.import_zip(archive(tmp_path / 'gtfs.zip'))
     feed = pb.FeedMessage()
     feed.header.gtfs_realtime_version = '2.0'
@@ -976,11 +1103,20 @@ def test_conflicting_vehicle_stop_cannot_produce_delay(timetable):
 
 def test_sources_keep_timetables_and_statistics_separate(tmp_path):
     app = create_app(Settings(
-        data_dir=tmp_path / "data",
-        download_enabled=False,
-        bratislava_enabled=True,
-        realtime_enabled=True,
-    ))
+                         data_dir=tmp_path / "data",
+                         download_enabled=False,
+                         sources={
+                             **source_settings(),
+                             "idsjmk": replace(
+                                 source_settings()["idsjmk"],
+                                 realtime_enabled=True,
+                             ),
+                             "bratislava": replace(
+                                 source_settings()["bratislava"],
+                                 enabled=True,
+                             ),
+                         },
+                     ))
     bratislava_api = "/api/v1/sources/bratislava"
     header = ["trip_id", "start_time", "end_time", "headway_secs"]
     app.state.timetable.import_zip(archive(tmp_path / "jmk.zip"))
@@ -1053,3 +1189,56 @@ def test_stop_headsign_applies_to_one_stop_and_direction_filter(tmp_path):
     assert trip['stops'][0]['destination'] == 'Jiný cíl'
     assert trip['stops'][1]['destination'] == 'Konečná'
     assert not timetable.departures('B', Realtime(), now, direction='Jiný cíl')['departures']
+
+
+@pytest.mark.parametrize("enabled", [(), ("idsjmk",), ("bratislava",), ("idsjmk", "bratislava")])
+def test_independent_source_enablement_and_readiness(tmp_path, enabled):
+    defaults = source_settings()
+    configured = {key: replace(value, enabled=key in enabled) for key, value in defaults.items()}
+    app = create_app(Settings(data_dir=tmp_path / "data", download_enabled=not enabled, sources=configured))
+    with TestClient(app) as client:
+        assert client.get("/health/live").status_code == 200
+        assert client.get("/health/ready").status_code == 503
+        assert [s["id"] for s in client.get("/api/v1/sources").json()["sources"]] == list(enabled)
+        for source_id in defaults:
+            status = client.get(f"/api/v1/sources/{source_id}/status")
+            assert status.status_code == (200 if source_id in enabled else 404)
+        for source_id in enabled:
+            app.state.sources[source_id].timetable.import_zip(
+                archive(
+                    tmp_path / f"{source_id}.zip",
+                    timezone="Europe/Bratislava" if source_id == "bratislava" else "Europe/Prague",
+                )
+            )
+        assert client.get("/health/ready").status_code == (200 if enabled else 503)
+        for source_id in enabled:
+            assert client.get(f"/api/v1/sources/{source_id}/stops").status_code == 200
+
+
+def test_source_intervals_and_saved_data_are_independent(tmp_path, monkeypatch):
+    monkeypatch.setenv('IDSJMK_GTFS_INTERVAL_SECONDS', '3600')
+    monkeypatch.setenv('BRATISLAVA_GTFS_INTERVAL_SECONDS', '7200')
+    monkeypatch.setenv('BRATISLAVA_ENABLED', 'true')
+    settings = Settings(data_dir=tmp_path / 'data', download_enabled=False)
+    app = create_app(settings)
+    with TestClient(app) as client:
+        identities = {}
+        for source_id, interval in (('idsjmk', 3600), ('bratislava', 7200)):
+            runtime = app.state.sources[source_id]
+            runtime.timetable.import_zip(archive(
+                tmp_path / f'{source_id}.zip',
+                timezone='Europe/Bratislava' if source_id == 'bratislava' else 'Europe/Prague',
+            ))
+            runtime.statistics.record('gtfs', downloads=1)
+            status = client.get(f'/api/v1/sources/{source_id}/status').json()
+            assert status['downloads']['gtfs']['interval_seconds'] == interval
+            identities[source_id] = status['instance_id']
+    disabled = replace(settings, sources={key: replace(value, enabled=False)
+                                         for key, value in settings.sources.items()})
+    assert create_app(disabled).state.sources == {}
+    with TestClient(create_app(settings)) as client:
+        for source_id in identities:
+            status = client.get(f'/api/v1/sources/{source_id}/status').json()
+            assert status['ready'] and status['instance_id'] == identities[source_id]
+            counters = client.get(f'/api/v1/sources/{source_id}/statistics/cumulative').json()
+            assert counters['lifetime']['gtfs']['downloads'] == 1
