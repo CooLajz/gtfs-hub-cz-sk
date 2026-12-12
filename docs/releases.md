@@ -33,7 +33,7 @@ Teprve po úspěšném dokončení všech vývojových obrazů zavolá workflow 
 
 Automatické commity obsahují `[skip ci]` a použitý `GITHUB_TOKEN` při pushi sám nespouští další workflow, takže nevzniká nekonečné sestavování. Automatika nezapisuje do pracovní větve `develop`, takže nevyžaduje stahování svých commitů před dalším vývojovým pushem. GitHub, HACS i stávající HA repozitář nadále používají `main`.
 
-GTFS Hub CZ/SK vyžaduje čisté přidání nové aplikace a integrace. Automatický přechod ze staré integrace s jiným názvem není podporován. Databáze jízdního řádu používá schéma 2, které používá také dosavadní Dev sestavení. Starší interní a neznámé formáty server ohlásí při startu bez úprav souboru.
+GTFS Hub CZ/SK vyžaduje čisté přidání nové aplikace a integrace. Automatický přechod ze staré integrace s jiným názvem není podporován. Databáze jízdního řádu používá schéma 3. Cache schématu 2 z dosavadního Dev sestavení server znovu stáhne a atomicky nahradí běžným importem GTFS. Do dokončení importu vracejí datové endpointy 503. Identita zdroje a statistiky se zachovají. Při chybě importu původní soubor zůstane uložený a server import zopakuje. Starší interní a neznámé formáty server ohlásí při startu bez úprav souboru.
 
 Opožděné publikování stabilní verze zachová zdroje novějšího úspěšně publikovaného Dev sestavení ve větvi `main`.
 

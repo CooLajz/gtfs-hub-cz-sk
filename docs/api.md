@@ -61,9 +61,9 @@ Web používá AJAX (`fetch`) po 30 sekundách i po návratu na záložku nebo o
 
 ## Vybavení plánovaného spoje
 
-`wheelchair_accessible` a `bikes_allowed` jsou ve výpisu odjezdů i detailu spoje. Čtou se ze statického `trips.txt`: hodnota `1` se převádí na `true`, `2` na `false` a `0` / prázdné na `null`. Význam odpovídá [specifikaci GTFS](https://gtfs.org/documentation/schedule/reference/#tripstxt). Neznámá informace není zákaz. Web ukazuje piktogramy pouze pro `true`; detail používá stejné ikony s popiskem. Záporné a neznámé hodnoty zůstávají dostupné v API.
+`wheelchair_accessible` a `bikes_allowed` jsou ve výpisu odjezdů i detailu spoje. Čtou se ze statického `trips.txt`: hodnota `1` se převádí na `true`, `2` na `false` a `0` / prázdné na `null`. Význam odpovídá [specifikaci GTFS](https://gtfs.org/documentation/schedule/reference/#tripstxt). Neznámá informace není zákaz. Web ukazuje piktogramy pouze pro `true`; detail používá stejné ikony s popiskem. Neuvedené a nepodporované hodnoty se vracejí jako `null`.
 
-Jde o plánované vlastnosti vozidla/spoje, nikoli potvrzení výbavy právě nasazeného vozu. Přístupnost vozidla neznamená přístupnost zastávky či nástupiště a povolení kol negarantuje volné místo. Klimatizaci současné zpracovávané zdroje neuvádějí. Aktuální schéma uloženého jízdního řádu je 2. Nepodporovaný formát server při startu ohlásí bez změny souboru.
+Jde o plánované vlastnosti vozidla/spoje, nikoli potvrzení výbavy právě nasazeného vozu. Přístupnost vozidla neznamená přístupnost zastávky či nástupiště a povolení kol negarantuje volné místo. Klimatizaci současné zpracovávané zdroje neuvádějí. Aktuální schéma uloženého jízdního řádu je 3. Cache schématu 2 se obnoví novým atomickým importem GTFS. Nepodporovaný formát server při startu ohlásí bez změny souboru.
 
 ## Generování odkazu na webu
 
@@ -220,3 +220,6 @@ se do Recorderu.
   HA tuto operaci předává akcí `stops` v příkazu `gtfs_hub/map`.
 
 Čekací doba po úspěchu i chybě se ukládá se zdrojem. Restart s platnou cache neprovádí předčasnou kontrolu. U statického GTFS se opakování při chybách prodlužuje z 60 sekund postupně až na jednu hodinu; `Retry-After` může čekání dále prodloužit. Chybějící cache obchází pouze běžný interval po úspěchu, nikoli čekání po chybě zdroje.
+
+
+Cílový nápis odjezdu používá `stop_times.stop_headsign`, pokud jej poskytovatel pro dané zastavení vyplní. Jinak používá `trips.trip_headsign`. Stejnou hodnotu používají seznam směrů a filtr `direction`. Nápis pro jedno zastavení se nepřenáší na další zastavení. V detailu spoje je nápis jednotlivých zastavení v poli `destination`. [Specifikace GTFS](https://gtfs.org/documentation/schedule/reference/#stop_timestxt).
