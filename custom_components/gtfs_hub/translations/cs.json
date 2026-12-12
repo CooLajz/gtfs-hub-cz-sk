@@ -33,6 +33,7 @@
       "no_sources": "Na serveru není zapnutý žádný zdroj jízdních řádů. Zapněte jej v nastavení parseru."
     },
     "abort": {
+      "missing_source": "Připojení nemá zvolenou oblast. Přidejte nové připojení v integraci.",
       "already_configured": "Tento zdroj již je nastavený. Další tabuli přidejte pod existujícím zdrojem.",
       "reconfigure_successful": "Adresa zdroje byla uložena."
     }

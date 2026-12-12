@@ -3,12 +3,13 @@
 import logging
 from datetime import timedelta
 
+from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .board_visibility import register_visibility
-from .client import DEFAULT_SOURCE, APIError, Client
+from .client import APIError, Client
 from .const import DOMAIN, PLATFORMS
 from .coordinator import BoardCoordinator
 from .frontend import async_register_card
@@ -26,9 +27,10 @@ async def async_setup(hass, config):
 
 
 async def async_setup_entry(hass, entry):
-    client = Client(
-        async_get_clientsession(hass), entry.data["base_url"], entry.data.get("source_id", DEFAULT_SOURCE)
-    )
+    source_id = entry.data.get("source_id")
+    if not isinstance(source_id, str) or not source_id:
+        raise ConfigEntryError("Připojení nemá zvolenou oblast. Přidejte nové připojení v integraci.")
+    client = Client(async_get_clientsession(hass), entry.data["base_url"], source_id)
 
     def coordinator(name, fetch, seconds):
         async def update():
