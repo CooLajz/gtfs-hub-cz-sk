@@ -36,5 +36,5 @@
     "realtime_idle_timeout_seconds": "int(0,)",
     "bratislava_enabled": "bool"
   },
-  "version": "0.2.0-dev50001"
+  "version": "0.2.0-dev51001"
 }

@@ -8,14 +8,17 @@ from fastapi.testclient import TestClient
 from google.transit import gtfs_realtime_pb2 as pb
 
 from api.config import Settings
-from api.gtfs import TZ, Timetable, normalize_stop, seconds, service_epoch
+from api.gtfs import SCHEMA_VERSION, TZ, Timetable, normalize_stop, seconds, service_epoch
 from api.main import create_app
 from api.realtime import Realtime, Snapshot
 
 JMK_API = "/api/v1/sources/idsjmk"
 
 
-def archive(path, invalid=False, *, timezone="Europe/Prague", stop_name="Nádraží", frequencies=None):
+def archive(
+    path, invalid=False, *, timezone="Europe/Prague", stop_name="Nádraží", frequencies=None,
+    stop_headsign="",
+):
     files = {
         "agency.txt": [["agency_timezone"], [timezone]],
         "stops.txt": [
@@ -75,6 +78,10 @@ def archive(path, invalid=False, *, timezone="Europe/Prague", stop_name="Nádra�
         ],
         "calendar_dates.txt": [["service_id", "date", "exception_type"], ["daily", "20261012", 2]],
     }
+    if stop_headsign:
+        files["stop_times.txt"][0].append("stop_headsign")
+        for row in files["stop_times.txt"][1:]:
+            row.append(stop_headsign if row[0] == "T" and row[4] == 1 else "")
     if frequencies is not None:
         files["frequencies.txt"] = frequencies
     if invalid:
@@ -1012,3 +1019,37 @@ def test_sources_keep_timetables_and_statistics_separate(tmp_path):
     with pytest.raises(ValueError, match="Intervalové jízdní řády"):
         timetable.import_zip(interval_feed)
     assert timetable.search("Hlavná stanica")
+
+
+def test_previous_cache_is_reimported_atomically_without_data_conversion(timetable, tmp_path):
+    import sqlite3
+
+    with sqlite3.connect(timetable.path) as db:
+        db.execute("ALTER TABLE times DROP COLUMN stop_headsign")
+        db.execute("UPDATE meta SET value='2' WHERE key='schema_version'")
+    original = timetable.path.read_bytes()
+    restored = Timetable(timetable.directory)
+    assert not restored.ready and restored.metadata() == {}
+    assert timetable.path.read_bytes() == original
+    with pytest.raises(ValueError):
+        restored.import_zip(archive(tmp_path / "broken.zip", invalid=True))
+    assert timetable.path.read_bytes() == original
+    assert restored.import_zip(archive(tmp_path / "current.zip"))
+    assert restored.ready
+    assert restored.metadata()["schema_version"] == SCHEMA_VERSION
+    assert board(restored)[0]["bikes_allowed"] is True
+    assert not restored.import_zip(tmp_path / "current.zip")
+
+
+def test_stop_headsign_applies_to_one_stop_and_direction_filter(tmp_path):
+    timetable = Timetable(tmp_path / "data")
+    timetable.import_zip(archive(tmp_path / "feed.zip", stop_headsign="Jiný cíl"))
+    assert 'Jiný cíl' in timetable.detail('P')['directions']
+    now = at('2026-10-11T13:59:00')
+    result = timetable.departures('P', Realtime(), now, direction='Jiný cíl')
+    assert [row['trip_id'] for row in result['departures']] == ['T']
+    assert result['departures'][0]['destination'] == 'Jiný cíl'
+    trip = timetable.trip('T', now.date())
+    assert trip['stops'][0]['destination'] == 'Jiný cíl'
+    assert trip['stops'][1]['destination'] == 'Konečná'
+    assert not timetable.departures('B', Realtime(), now, direction='Jiný cíl')['departures']

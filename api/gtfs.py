@@ -20,6 +20,7 @@ from .alerts import select_alerts
 from .transport import transport_mode
 
 TZ = ZoneInfo("Europe/Prague")
+SCHEMA_VERSION = 3
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
@@ -56,7 +57,7 @@ CREATE TABLE routes (id TEXT PRIMARY KEY, line TEXT, name TEXT, type INTEGER);
 CREATE TABLE trips (id TEXT PRIMARY KEY, route_id TEXT, service_id TEXT, headsign TEXT,
  direction TEXT, wheelchair INTEGER, bikes INTEGER);
 CREATE TABLE times (trip_id TEXT, stop_id TEXT, seq INTEGER, arrival INTEGER, departure INTEGER,
- pickup INTEGER, PRIMARY KEY(trip_id, seq));
+ pickup INTEGER, stop_headsign TEXT, PRIMARY KEY(trip_id, seq));
 CREATE TABLE calendar (service_id TEXT PRIMARY KEY, days TEXT, start TEXT, end TEXT);
 CREATE TABLE exceptions (service_id TEXT, day TEXT, type INTEGER, PRIMARY KEY(service_id, day));
 """
@@ -65,6 +66,7 @@ CREATE TABLE exceptions (service_id TEXT, day TEXT, type INTEGER, PRIMARY KEY(se
 class Timetable:
     def __init__(self, directory, tz=TZ):
         self.tz = tz
+        self._needs_reimport = False
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
         self.path = self.directory / "schedule.sqlite3"
@@ -72,14 +74,17 @@ class Timetable:
             try:
                 with self.connect() as db:
                     row = db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
-                    if row is None or json.loads(row[0]) != 2:
+                    version = json.loads(row[0]) if row else None
+                    if version not in (2, SCHEMA_VERSION):
                         raise ValueError("Nepodporovaný formát uloženého jízdního řádu")
+                    # Rebuild the version-2 cache through the normal atomic GTFS import.
+                    self._needs_reimport = version != SCHEMA_VERSION
             except (sqlite3.DatabaseError, json.JSONDecodeError) as exc:
                 raise ValueError("Neplatný formát uloženého jízdního řádu") from exc
 
     @property
     def ready(self):
-        return self.path.exists()
+        return self.path.exists() and not self._needs_reimport
 
     @contextmanager
     def connect(self):
@@ -101,7 +106,7 @@ class Timetable:
     def import_zip(self, archive):
         digest = hashlib.sha256(Path(archive).read_bytes()).hexdigest()
         meta = self.metadata()
-        if meta.get("sha256") == digest and meta.get("schema_version") == 2:
+        if meta.get("sha256") == digest and meta.get("schema_version") == SCHEMA_VERSION:
             return False
         stage = self.directory / f"schedule-{uuid.uuid4().hex}.tmp"
         try:
@@ -163,7 +168,7 @@ class Timetable:
                     ),
                 )
                 db.executemany(
-                    "INSERT INTO times VALUES (?,?,?,?,?,?)",
+                    "INSERT INTO times VALUES (?,?,?,?,?,?,?)",
                     (
                         (
                             r["trip_id"],
@@ -172,6 +177,7 @@ class Timetable:
                             seconds(r["arrival_time"]),
                             seconds(r["departure_time"]),
                             int(r.get("pickup_type") or 0),
+                            r.get("stop_headsign", ""),
                         )
                         for r in rows("stop_times.txt")
                     ),
@@ -219,7 +225,7 @@ class Timetable:
                     "UNION ALL SELECT end FROM calendar UNION ALL SELECT day FROM exceptions)"
                 ).fetchone()
                 meta = {
-                    "schema_version": 2,
+                    "schema_version": SCHEMA_VERSION,
                     "sha256": digest,
                     "imported_at": datetime.now(UTC).isoformat(),
                     "counts": counts,
@@ -230,6 +236,7 @@ class Timetable:
                 db.executemany("INSERT INTO meta VALUES (?,?)", ((k, json.dumps(v)) for k, v in meta.items()))
                 db.commit()
             os.replace(stage, self.path)
+            self._needs_reimport = False
             return True
         finally:
             stage.unlink(missing_ok=True)
@@ -292,8 +299,9 @@ class Timetable:
                 r[0]
                 for r in db.execute(
                     f"""
-                SELECT DISTINCT t.headsign FROM times st JOIN trips t ON t.id=st.trip_id
-                WHERE st.stop_id IN ({marks}) AND st.pickup<>1 ORDER BY t.headsign""",
+                SELECT DISTINCT COALESCE(NULLIF(st.stop_headsign,''),t.headsign) AS destination
+                FROM times st JOIN trips t ON t.id=st.trip_id
+                WHERE st.stop_id IN ({marks}) AND st.pickup<>1 ORDER BY destination""",
                     ids,
                 )
             ]
@@ -331,7 +339,9 @@ class Timetable:
             dict(r)
             for r in db.execute(
                 """
-            SELECT st.*,s.name,s.lat,s.lon,s.platform,s.normalized FROM times st
+            SELECT st.*,s.name,s.lat,s.lon,s.platform,s.normalized,
+                COALESCE(NULLIF(st.stop_headsign,''),t.headsign) AS destination FROM times st
+            JOIN trips t ON t.id=st.trip_id
             JOIN stops s ON s.id=st.stop_id WHERE st.trip_id=? ORDER BY st.seq""",
                 (trip_id,),
             )
@@ -379,7 +389,7 @@ class Timetable:
                 sql += " AND r.line=?"
                 args.append(line)
             if direction:
-                sql += " AND t.headsign=?"
+                sql += " AND COALESCE(NULLIF(st.stop_headsign,''),t.headsign)=?"
                 args.append(direction)
             contexts = [dict(r) for r in db.execute(sql, args)]
             routes = db.execute("SELECT id,line FROM routes").fetchall()
@@ -410,7 +420,8 @@ class Timetable:
                 # Two-hour lookback retains delayed departures that have already passed in the timetable.
                 lo = max(0, int(start - origin - 7200))
                 hi = int(end - origin + 7200)
-                sql = f"""SELECT st.*, t.service_id,t.headsign,t.direction,t.wheelchair,t.bikes,t.route_id,
+                sql = f"""SELECT st.*, t.service_id,t.direction,t.wheelchair,t.bikes,t.route_id,
+                    COALESCE(NULLIF(st.stop_headsign,''),t.headsign) AS destination,
                     r.line,r.type,s.platform,s.name FROM times st
                     JOIN trips t ON t.id=st.trip_id JOIN routes r ON r.id=t.route_id
                     JOIN stops s ON s.id=st.stop_id WHERE st.stop_id IN ({marks})
@@ -422,7 +433,7 @@ class Timetable:
                     sql += " AND r.line=?"
                     args.append(line)
                 if direction:
-                    sql += " AND t.headsign=?"
+                    sql += " AND COALESCE(NULLIF(st.stop_headsign,''),t.headsign)=?"
                     args.append(direction)
                 for row in db.execute(sql, args):
                     if row["service_id"] not in active:
@@ -446,7 +457,7 @@ class Timetable:
                             "line": row["line"],
                             "route_type": row["type"],
                             "transport_mode": transport_mode(row["type"]),
-                            "destination": row["headsign"],
+                            "destination": row["destination"],
                             "platform": row["platform"],
                             "scheduled_departure": iso(scheduled, self.tz),
                             "estimated_departure": iso(estimate["estimated_epoch"], self.tz)

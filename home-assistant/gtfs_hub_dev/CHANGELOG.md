@@ -1,7 +1,7 @@
-# 0.2.0-dev50001
+# 0.2.0-dev51001
 
 Vývojové sestavení z větve `develop`.
 
-Zdroj: [commit 97a7583](https://github.com/CooLajz/gtfs-hub-cz-sk/commit/97a75838691f18691a6bf05d055ab2def3f68210).
+Zdroj: [commit ad178ce](https://github.com/CooLajz/gtfs-hub-cz-sk/commit/ad178ce78f3227c7281d7c615e5a3dd27856cb21).
 
 Sestavení prošlo kontrolami API, webu, integrace a kontejnerů na AMD64 a ARM64.
