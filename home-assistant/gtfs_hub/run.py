@@ -6,6 +6,9 @@ import socket
 import sys
 from pathlib import Path
 
+PARSER_UID = 10001
+PARSER_GID = 10001
+
 BOOLEANS = {'idsjmk_enabled': True, 'idsjmk_realtime_enabled': False, 'bratislava_enabled': False}
 INTERVALS = {
     "idsjmk_gtfs_interval_seconds": (86400, 3600),
@@ -40,17 +43,27 @@ def options_environment(options):
     return environment
 
 
+def prepare_data_directory(data):
+    data.mkdir(exist_ok=True)
+    if data.is_symlink():
+        raise ValueError("Datový adresář parseru nesmí být symbolický odkaz.")
+    # Supervisor restore copies the files without preserving their owners.
+    for _, _, files, directory_fd in os.fwalk(data, follow_symlinks=False):
+        os.fchown(directory_fd, PARSER_UID, PARSER_GID)
+        for file in files:
+            os.chown(file, PARSER_UID, PARSER_GID, dir_fd=directory_fd, follow_symlinks=False)
+
+
 def main():
     # Fail closed if Supervisor's configuration is missing or malformed.
     options = json.loads(Path("/data/options.json").read_text())
     os.environ.update(options_environment(options))
     data = Path("/data/parser")
-    data.mkdir(exist_ok=True)
-    os.chown(data, 10001, 10001)
+    prepare_data_directory(data)
     os.environ["DATA_DIR"] = str(data)
     os.setgroups([])
-    os.setgid(10001)
-    os.setuid(10001)
+    os.setgid(PARSER_GID)
+    os.setuid(PARSER_UID)
     hostname = socket.gethostname().replace("_", "-")
     print(f"Adresa API pro integraci na tomto HA: http://{hostname}:8080", flush=True)
     print("Při prvním spuštění vyčkejte na dokončení importu jízdních řádů.", flush=True)

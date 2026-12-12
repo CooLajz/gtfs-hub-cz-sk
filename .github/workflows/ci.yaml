@@ -109,6 +109,15 @@ jobs:
           docker restart gtfs-hub-ha
           python scripts/smoke.py --api-only --url http://127.0.0.1:18080 --timeout 600 --state /tmp/ha-state.json --verify-state
           python scripts/smoke.py --api-only --source bratislava --query "Trnavské mýto" --url http://127.0.0.1:18080 --timeout 600 --state /tmp/ha-bratislava-state.json --verify-state
+      - name: Start po obnově zálohy bez původních vlastníků
+        run: |
+          docker stop gtfs-hub-ha
+          sudo chown -R root:root /tmp/gtfs-hub-ha-data/parser
+          docker start gtfs-hub-ha
+          python scripts/smoke.py --api-only --url http://127.0.0.1:18080 --timeout 120 --state /tmp/ha-state.json --verify-state
+          python scripts/smoke.py --api-only --source bratislava --query "Trnavské mýto" --url http://127.0.0.1:18080 --timeout 120 --state /tmp/ha-bratislava-state.json --verify-state
+          test "$(stat -c %u /tmp/gtfs-hub-ha-data/parser/statistics.sqlite3)" = 10001
+          test "$(stat -c %u /tmp/gtfs-hub-ha-data/parser/sources/bratislava/statistics.sqlite3)" = 10001
       - name: Velikost obrazu
         run: docker image inspect gtfs-hub-ha:test --format '{{.Size}}'
       - if: failure()
