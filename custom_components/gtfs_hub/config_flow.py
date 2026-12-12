@@ -20,6 +20,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def __init__(self):
         self.settings = {}
+        self.sources = {}
         self.stops = {}
         self.details = {}
         self.client = None
@@ -29,31 +30,42 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input:
             try:
                 base = normalize_url(user_input["base_url"])
-                source_id = user_input.get("source_id", DEFAULT_SOURCE)
-                self.client = Client(async_get_clientsession(self.hass), base, source_id)
-                status = await self.client.get("status")
-                if not isinstance(status.get("instance_id"), str) or not status["instance_id"]:
-                    errors["base"] = "cannot_connect"
-                else:
-                    self.settings = {"base_url": base, "instance_id": status["instance_id"]}
-                    await self.async_set_unique_id(status["instance_id"])
-                    self._abort_if_unique_id_configured()
-                    if source_id != DEFAULT_SOURCE:
-                        self.settings["source_id"] = source_id
-                    return self.async_create_entry(title=f"{source_id} · {base}", data=self.settings)
+                self.client = Client(async_get_clientsession(self.hass), base)
+                sources = await self.client.list_sources()
+                self.sources = {source["id"]: source["name"] for source in sources}
+                if self.sources:
+                    self.settings = {"base_url": base}
+                    return await self.async_step_source()
+                errors["base"] = "no_sources"
             except ValueError:
                 errors["base"] = "invalid_url"
             except APIError:
                 errors["base"] = "cannot_connect"
         return self.async_show_form(
-            step_id="user",
-            data_schema=vol.Schema({
-                vol.Required("base_url"): str,
-                vol.Required("source_id", default=DEFAULT_SOURCE): vol.In({
-                    DEFAULT_SOURCE: "IDS JMK",
-                    "bratislava": "Bratislava (MHD)",
-                }),
-            }),
+            step_id="user", data_schema=vol.Schema({vol.Required("base_url"): str}), errors=errors,
+        )
+
+    async def async_step_source(self, user_input=None):
+        errors = {}
+        if user_input:
+            try:
+                source_id = user_input["source_id"]
+                self.client = Client(async_get_clientsession(self.hass), self.settings["base_url"], source_id)
+                status = await self.client.get("status")
+                if not isinstance(status.get("instance_id"), str) or not status["instance_id"]:
+                    errors["base"] = "cannot_connect"
+                else:
+                    self.settings.update(instance_id=status["instance_id"], source_id=source_id)
+                    await self.async_set_unique_id(status["instance_id"])
+                    self._abort_if_unique_id_configured()
+                    return self.async_create_entry(
+                        title=f"{self.sources[source_id]} · {self.settings['base_url']}", data=self.settings,
+                    )
+            except APIError:
+                errors["base"] = "cannot_connect"
+        return self.async_show_form(
+            step_id="source",
+            data_schema=vol.Schema({vol.Required("source_id"): vol.In(self.sources)}),
             errors=errors,
         )
 

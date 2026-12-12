@@ -50,3 +50,6 @@ docker build --target home-assistant --build-arg BUILD_VERSION=dev -t gtfs-hub-h
 ```
 
 Spouštěcí skript připraví vlastní podadresář `/data/parser`, načte `/data/options.json` a před spuštěním API přejde na UID/GID 10001. Nepřidávejte web ani nástroje pro sestavení do výsledného HA obrazu.
+
+
+Nastavení zdrojů používá předpony `IDSJMK_` a `BRATISLAVA_`, v aplikaci HA `idsjmk_` a `bratislava_`. Před aktualizací původního Dev sestavení upravte `.env` nebo volby aplikace podle aktuálního příkladu. Konverze interních voleb se neprovádí. Pro vydání workflow nastaví `IMAGE_TAG` v exportovaném `env.example` na vydávanou verzi; pracovní `.env.example` používá `dev`.

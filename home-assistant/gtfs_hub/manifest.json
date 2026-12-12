@@ -21,19 +21,23 @@
     "8080/tcp": "Volitelný přístup k API z místní sítě"
   },
   "options": {
-    "realtime_enabled": false,
-    "gtfs_interval_seconds": 86400,
-    "realtime_interval_seconds": 60,
-    "realtime_max_age_seconds": 180,
-    "realtime_idle_timeout_seconds": 300,
-    "bratislava_enabled": false
+    "idsjmk_enabled": true,
+    "idsjmk_gtfs_interval_seconds": 86400,
+    "idsjmk_realtime_enabled": false,
+    "idsjmk_realtime_interval_seconds": 60,
+    "idsjmk_realtime_idle_timeout_seconds": 300,
+    "idsjmk_realtime_max_age_seconds": 180,
+    "bratislava_enabled": false,
+    "bratislava_gtfs_interval_seconds": 86400
   },
   "schema": {
-    "realtime_enabled": "bool",
-    "gtfs_interval_seconds": "int(3600,)",
-    "realtime_interval_seconds": "int(15,)",
-    "realtime_max_age_seconds": "int(30,)",
-    "realtime_idle_timeout_seconds": "int(0,)",
-    "bratislava_enabled": "bool"
+    "idsjmk_enabled": "bool",
+    "idsjmk_gtfs_interval_seconds": "int(3600,)",
+    "idsjmk_realtime_enabled": "bool",
+    "idsjmk_realtime_interval_seconds": "int(15,)",
+    "idsjmk_realtime_idle_timeout_seconds": "int(0,)",
+    "idsjmk_realtime_max_age_seconds": "int(30,)",
+    "bratislava_enabled": "bool",
+    "bratislava_gtfs_interval_seconds": "int(3600,)"
   }
 }

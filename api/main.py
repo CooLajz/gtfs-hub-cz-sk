@@ -4,7 +4,6 @@ import logging
 import time
 import uuid
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import replace
 from datetime import date as Date
 from datetime import datetime
 from typing import Literal
@@ -15,10 +14,10 @@ from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from starlette.datastructures import State
 
-from .config import Settings
+from .config import SOURCE_DEFINITIONS, Settings
 from .demand import RealtimeDemand
 from .downloads import SourceDownloader, source_key
-from .gtfs import TZ, Timetable, iso
+from .gtfs import Timetable, iso
 from .models import DepartureBoard, MapSelection
 from .realtime import Realtime
 from .statistics import Statistics, StatisticsMiddleware
@@ -30,17 +29,14 @@ LOG = logging.getLogger("gtfs_hub")
 API_VERSION = "0.2.0"
 API_PREFIX = "/api/v1"
 SOURCE_PREFIX = f"{API_PREFIX}/sources"
-BRATISLAVA_GTFS = (
-    "https://www.arcgis.com/sharing/rest/content/items/aba12fd2cbac4843bc7406151bc66106/data"
-)
 
 
-def source_routes(settings, tz, prefix):
-    timetable = Timetable(settings.data_dir, tz)
+def source_routes(settings, tz, prefix, data_dir, download_enabled):
+    timetable = Timetable(data_dir, tz)
     realtime = Realtime(settings.realtime_max_age)
     schedule_only = Realtime(settings.realtime_max_age)
     demand = RealtimeDemand(
-        enabled=settings.download_enabled and settings.realtime_enabled,
+        enabled=download_enabled and settings.realtime_enabled,
         interval=settings.realtime_interval,
         idle_timeout=settings.realtime_idle_timeout,
         cooldown=lambda: downloader.remaining("realtime", settings.realtime_url, rt_identity),
@@ -156,7 +152,7 @@ def source_routes(settings, tz, prefix):
                     asyncio.create_task(f(client))
                     for f in ((static_loop, realtime_loop) if settings.realtime_enabled else (static_loop,))
                 ]
-                if settings.download_enabled
+                if download_enabled
                 else []
             )
             try:
@@ -180,15 +176,11 @@ def source_routes(settings, tz, prefix):
                 503, "Jízdní řády se připravují. Zkuste to za chvíli.", headers={"Retry-After": "30"}
             )
 
-    def readiness():
-        ready()
-        return {"status": "ready"}
-
     def source_status():
         sources = statistics.public_sources()
         for name, enabled, interval in (
-            ("gtfs", settings.download_enabled, settings.gtfs_interval),
-            ("realtime", settings.download_enabled and settings.realtime_enabled, settings.realtime_interval),
+            ("gtfs", download_enabled, settings.gtfs_interval),
+            ("realtime", download_enabled and settings.realtime_enabled, settings.realtime_interval),
         ):
             sources[name].update(enabled=enabled, interval_seconds=interval)
         return sources
@@ -375,31 +367,14 @@ def source_routes(settings, tz, prefix):
 
         return await asyncio.to_thread(result)
 
-    return router, runtime, lifespan, readiness
+    return router, runtime, lifespan
 
 
 def create_app(settings=None):
     settings = settings or Settings()
-    sources = {"idsjmk": (
-        "IDS JMK", settings, TZ,
-        {"name": "KORDIS JMK", "url": "https://www.idsjmk.cz/a/kontakty.html", "license": "CC BY 4.0"},
-    )}
-    if settings.bratislava_enabled:
-        sources["bratislava"] = (
-            "Bratislava (MHD)",
-            replace(
-                settings,
-                data_dir=settings.data_dir / "sources" / "bratislava",
-                gtfs_url=BRATISLAVA_GTFS,
-                realtime_enabled=False,
-            ),
-            ZoneInfo("Europe/Bratislava"),
-            {
-                "name": "Dopravný podnik Bratislava",
-                "url": "https://data.bratislava.sk/datasets/aba12fd2cbac4843bc7406151bc66106/about",
-                "license": "CC BY 4.0",
-            },
-        )
+    sources = {
+        source_id: config for source_id, config in settings.sources.items() if config.enabled
+    }
 
     runtimes = {}
     lifespans = {}
@@ -431,30 +406,42 @@ def create_app(settings=None):
         return {"sources": [
             {
                 "id": source_id,
-                "name": name,
-                "timezone": tz.key,
+                "name": SOURCE_DEFINITIONS[source_id].name,
+                "timezone": SOURCE_DEFINITIONS[source_id].timezone,
                 "ready": runtimes[source_id].timetable.ready,
-                "realtime_enabled": source_settings.realtime_enabled,
-                "attribution": attribution,
+                "realtime_enabled": config.realtime_enabled,
+                "attribution": {
+                    "name": SOURCE_DEFINITIONS[source_id].attribution_name,
+                    "url": SOURCE_DEFINITIONS[source_id].attribution_url,
+                    "license": SOURCE_DEFINITIONS[source_id].attribution_license,
+                },
             }
-            for source_id, (name, source_settings, tz, attribution) in sources.items()
+            for source_id, config in sources.items()
         ]}
 
-    for source_id, (_, source_settings, tz, _) in sources.items():
-        router, runtime, source_lifespan, readiness = source_routes(
-            source_settings, tz, f"{SOURCE_PREFIX}/{source_id}"
+    @app.get("/health/ready")
+    def readiness():
+        if not any(runtime.timetable.ready for runtime in runtimes.values()):
+            raise HTTPException(503, "Žádný zapnutý zdroj nemá připravené jízdní řády.")
+        return {"status": "ready"}
+
+    for source_id, config in sources.items():
+        definition = SOURCE_DEFINITIONS[source_id]
+        router, runtime, source_lifespan = source_routes(
+            config, ZoneInfo(definition.timezone), f"{SOURCE_PREFIX}/{source_id}",
+            settings.data_dir / (definition.data_path or f"sources/{source_id}"),
+            settings.download_enabled,
         )
         runtimes[source_id] = runtime
         lifespans[source_id] = source_lifespan
         app.include_router(router, tags=[source_id])
-        if source_id == "idsjmk":
-            app.add_api_route("/health/ready", readiness, methods=["GET"])
-            app.state = runtime
 
+    if runtimes:
+        app.state = next(iter(runtimes.values()))
     app.state.sources = runtimes
     app.add_middleware(
         StatisticsMiddleware,
-        statistics=app.state.statistics,
+        statistics=next((runtime.statistics for runtime in runtimes.values()), None),
         sources={f"{SOURCE_PREFIX}/{key}/": runtime.statistics for key, runtime in runtimes.items()},
     )
     return app

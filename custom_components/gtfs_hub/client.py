@@ -31,11 +31,27 @@ class Client:
         self.base_url = normalize_url(base_url)
         self.source_id = quote(source_id, safe="")
 
+    async def list_sources(self):
+        result = await self._request("/api/v1/sources")
+        sources = result.get("sources")
+        if not isinstance(sources, list) or any(
+            not isinstance(source, dict)
+            or not isinstance(source.get("id"), str)
+            or not source["id"]
+            or not isinstance(source.get("name"), str)
+            for source in sources
+        ):
+            raise APIError("Invalid source catalogue")
+        return sources
+
     async def get(self, path, params=None, *, payload=None):
+        return await self._request(f"/api/v1/sources/{self.source_id}/{path}", params, payload=payload)
+
+    async def _request(self, path, params=None, *, payload=None):
         try:
             async with self.session.request(
                 "GET" if payload is None else "POST",
-                f"{self.base_url}/api/v1/sources/{self.source_id}/{path}",
+                f"{self.base_url}{path}",
                 params=params,
                 json=payload,
                 timeout=aiohttp.ClientTimeout(total=15),

@@ -94,6 +94,9 @@ jobs:
           python - <<'PY'
           import os, pathlib, re, zipfile
           version=os.environ['RELEASE_TAG'][1:]
+          env=pathlib.Path('.env.example').read_text()
+          env=re.sub(r'^IMAGE_TAG=.*$', 'IMAGE_TAG='+version, env, flags=re.MULTILINE)
+          pathlib.Path('release/env.example').write_text(env)
           for name in ('compose.yaml','compose.web.yaml','compose.proxy.yaml'):
               text=pathlib.Path(name).read_text()
               text=re.sub(r'\$\{IMAGE_TAG:-[^}]+\}',version,text)

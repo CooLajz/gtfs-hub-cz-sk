@@ -6,8 +6,8 @@ import { vehicleIcon, mdiIcon, mdiBicycle, mdiWheelchairAccessibility } from "./
 
 const sourceListUrl = "/api/v1/sources";
 const params = new URLSearchParams(location.search);
-const sourceId = params.get("source") || "idsjmk";
-const apiPrefix = `${sourceListUrl}/${encodeURIComponent(sourceId)}`;
+let sourceId = params.get("source");
+let apiPrefix = "";
 let timeZone = "Europe/Prague";
 
 const $ = (id) => document.getElementById(id);
@@ -671,6 +671,11 @@ async function loadSources() {
   const { sources } = await response.json();
   const selector = $("source");
   selector.replaceChildren(...sources.map(({ id, name }) => option(id, name)));
+  selector.disabled = sources.length === 0;
+  if (!sources.length) {
+    throw new Error("Na serveru není zapnutý žádný zdroj jízdních řádů. Zapněte zdroj v nastavení parseru.");
+  }
+  sourceId ||= sources[0].id;
   const source = sources.find(({ id }) => id === sourceId);
   if (!source) {
     selector.prepend(option(sourceId, "Nedostupná oblast"));
@@ -678,6 +683,7 @@ async function loadSources() {
     throw new Error("Tato oblast není na serveru zapnutá. Vyberte jinou oblast.");
   }
   selector.value = sourceId;
+  apiPrefix = `${sourceListUrl}/${encodeURIComponent(sourceId)}`;
   timeZone = source.timezone;
   if (source.attribution) {
     const { name, url, license } = source.attribution;
@@ -708,6 +714,7 @@ async function init() {
         ? "Platnost jízdních řádů skončila. Server čeká na nová data."
         : "Jízdní řády jsou připravené. Vyhledejte zastávku.",
     );
+    $("search").disabled = false;
     $("show-previous").checked = params.get("previous") === "1";
     if (params.get("stop")) await selectStop(params.get("stop"), params);
   } catch (e) {

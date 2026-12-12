@@ -6,20 +6,29 @@ import socket
 import sys
 from pathlib import Path
 
+BOOLEANS = {'idsjmk_enabled': True, 'idsjmk_realtime_enabled': False, 'bratislava_enabled': False}
 INTERVALS = {
-    "gtfs_interval_seconds": (86400, 3600),
-    "realtime_interval_seconds": (60, 15),
-    "realtime_max_age_seconds": (180, 30),
-    "realtime_idle_timeout_seconds": (300, 0),
+    "idsjmk_gtfs_interval_seconds": (86400, 3600),
+    "idsjmk_realtime_interval_seconds": (60, 15),
+    "idsjmk_realtime_idle_timeout_seconds": (300, 0),
+    "idsjmk_realtime_max_age_seconds": (180, 30),
+    "bratislava_gtfs_interval_seconds": (86400, 3600),
 }
 
 
 def options_environment(options):
     if not isinstance(options, dict):
         raise ValueError("Nastavení aplikace musí být objekt JSON.")
+    unknown = options.keys() - BOOLEANS.keys() - INTERVALS.keys()
+    if unknown:
+        raise ValueError(
+            "Nepodporované volby: "
+            + ", ".join(sorted(unknown))
+            + ". Použijte nastavení s předponou idsjmk_ nebo bratislava_."
+        )
     environment = {}
-    for key in ("realtime_enabled", "bratislava_enabled"):
-        value = options.get(key, False)
+    for key, default in BOOLEANS.items():
+        value = options.get(key, default)
         if type(value) is not bool:
             raise ValueError(f"Volba {key} musí být přepínač.")
         environment[key.upper()] = str(value).lower()
@@ -45,10 +54,22 @@ def main():
     hostname = socket.gethostname().replace("_", "-")
     print(f"Adresa API pro integraci na tomto HA: http://{hostname}:8080", flush=True)
     print("Při prvním spuštění vyčkejte na dokončení importu jízdních řádů.", flush=True)
-    os.execv(sys.executable, [
-        sys.executable, "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0",
-        "--port", "8080", "--workers", "1", "--no-access-log",
-    ])
+    os.execv(
+        sys.executable,
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "api.main:app",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "8080",
+            "--workers",
+            "1",
+            "--no-access-log",
+        ],
+    )
 
 
 if __name__ == "__main__":
