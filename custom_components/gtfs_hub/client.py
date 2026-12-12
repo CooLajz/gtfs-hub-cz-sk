@@ -4,8 +4,6 @@ from urllib.parse import quote, urlsplit
 
 import aiohttp
 
-DEFAULT_SOURCE = "idsjmk"
-
 
 class APIError(Exception):
     """Invalid or unavailable GTFS Hub CZ/SK API."""
@@ -26,10 +24,10 @@ def normalize_url(value):
 
 
 class Client:
-    def __init__(self, session, base_url, source_id=DEFAULT_SOURCE):
+    def __init__(self, session, base_url, source_id=None):
         self.session = session
         self.base_url = normalize_url(base_url)
-        self.source_id = quote(source_id, safe="")
+        self.source_id = source_id
 
     async def list_sources(self):
         result = await self._request("/api/v1/sources")
@@ -45,7 +43,10 @@ class Client:
         return sources
 
     async def get(self, path, params=None, *, payload=None):
-        return await self._request(f"/api/v1/sources/{self.source_id}/{path}", params, payload=payload)
+        if not self.source_id:
+            raise APIError("Zdroj jízdních řádů není nastavený.")
+        source_path = quote(self.source_id, safe="")
+        return await self._request(f"/api/v1/sources/{source_path}/{path}", params, payload=payload)
 
     async def _request(self, path, params=None, *, payload=None):
         try:

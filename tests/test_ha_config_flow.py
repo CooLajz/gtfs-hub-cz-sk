@@ -89,7 +89,10 @@ def test_map_bridge_uses_entry_and_fixed_paths():
     from custom_components.gtfs_hub.vehicle_map import request
 
     async def run():
-        entry = SimpleNamespace(entry_id='source', domain='gtfs_hub', data={'base_url': 'http://api.test'})
+        entry = SimpleNamespace(
+            entry_id='source', domain='gtfs_hub',
+            data={'source_id': 'bratislava', 'base_url': 'http://api.test'},
+        )
         hass = SimpleNamespace(data={'gtfs_hub': {'source': object()}},
                                config_entries=SimpleNamespace(async_get_entry=Mock(return_value=entry)))
         connection = Mock()
@@ -100,6 +103,7 @@ def test_map_bridge_uses_entry_and_fixed_paths():
              patch('custom_components.gtfs_hub.vehicle_map.Client') as client:
             client.return_value.get = AsyncMock(return_value={'vehicles': []})
             await handler(hass, connection, msg)
+            assert client.call_args.args[2] == 'bratislava'
             client.return_value.get.assert_awaited_once_with('map/vehicles', payload=msg['selections'])
             connection.send_result.assert_called_once_with(1, {'vehicles': []})
             client.return_value.get.reset_mock()
@@ -142,7 +146,8 @@ def test_source_flow_creates_source_without_board_and_rejects_duplicate():
 def test_board_uses_parent_url_and_duplicate_is_rejected():
     async def run():
         entry = SimpleNamespace(
-            data={'base_url': 'http://source.test', 'instance_id': 'source'}, subentries={},
+            data={'source_id': 'idsjmk', 'base_url': 'http://source.test', 'instance_id': 'source'},
+            subentries={},
         )
         flow = BoardSubentryFlow()
         flow.context = {'source': 'user'}
@@ -203,8 +208,11 @@ def test_source_setup_isolates_failed_boards_and_statistics(tmp_path):
                                  title=key, data={'stop_id': key, 'continuous_updates': True})
             for key in ('good', 'bad')
         }
-        entry = Mock(entry_id='source', data={'base_url': 'http://source.test', 'instance_id': 'source'},
-                     subentries=boards, title='Source', pref_disable_polling=False)
+        entry = Mock(
+            entry_id='source',
+            data={'source_id': 'idsjmk', 'base_url': 'http://source.test', 'instance_id': 'source'},
+            subentries=boards, title='Source', pref_disable_polling=False,
+        )
 
         async def departures(stop, options):
             if stop == 'bad':
@@ -264,7 +272,7 @@ def test_statistics_client_rejects_missing_negative_or_boolean_counters():
     from custom_components.gtfs_hub.client import APIError, Client
 
     async def run():
-        client = Client(Mock(), 'http://source.test')
+        client = Client(Mock(), 'http://source.test', 'idsjmk')
         metrics = ('requests', 'downloads', 'not_modified', 'errors', 'bytes',
                    'responses_2xx', 'responses_3xx', 'responses_4xx', 'responses_5xx')
         valid = {'lifetime': {source: dict.fromkeys(metrics, 0) for source in ('gtfs', 'realtime', 'api')}}
@@ -281,7 +289,7 @@ def test_departures_client_sends_explicit_realtime_preference():
     from custom_components.gtfs_hub.client import Client
 
     async def run():
-        client = Client(Mock(), 'http://source.test')
+        client = Client(Mock(), 'http://source.test', 'idsjmk')
         with patch.object(client, 'get', new=AsyncMock(return_value={
             'departures': [], 'generated_at': 'now',
         })) as get:
@@ -298,7 +306,10 @@ def test_map_trip_geometry_does_not_request_realtime():
     from custom_components.gtfs_hub.vehicle_map import request
 
     async def run():
-        entry = SimpleNamespace(entry_id='source', domain='gtfs_hub', data={'base_url': 'http://source.test'})
+        entry = SimpleNamespace(
+            entry_id='source', domain='gtfs_hub',
+            data={'source_id': 'idsjmk', 'base_url': 'http://source.test'},
+        )
         hass = SimpleNamespace(config_entries=Mock(), data={'gtfs_hub': {'source': {}}})
         hass.config_entries.async_get_entry.return_value = entry
         connection = Mock()
@@ -383,3 +394,13 @@ def test_source_flow_reports_no_enabled_sources():
         assert form['step_id'] == 'user'
         assert form['errors'] == {'base': 'no_sources'}
     asyncio.run(run())
+
+
+def test_setup_rejects_internal_config_entry_without_source():
+    from homeassistant.exceptions import ConfigEntryError
+
+    from custom_components.gtfs_hub import async_setup_entry
+
+    entry = SimpleNamespace(data={"base_url": "http://source.test", "instance_id": "source"})
+    with pytest.raises(ConfigEntryError, match="nemá zvolenou oblast"):
+        asyncio.run(async_setup_entry(Mock(), entry))

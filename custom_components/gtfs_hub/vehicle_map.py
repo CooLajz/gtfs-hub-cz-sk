@@ -7,7 +7,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .client import DEFAULT_SOURCE, APIError, Client
+from .client import APIError, Client
 from .const import DOMAIN
 
 
@@ -49,7 +49,7 @@ async def request(hass, connection, msg):
         connection.send_error(msg["id"], "not_found", "Připojení GTFS Hub CZ/SK není dostupné.")
         return
     client = Client(
-        async_get_clientsession(hass), entry.data["base_url"], entry.data.get("source_id", DEFAULT_SOURCE)
+        async_get_clientsession(hass), entry.data["base_url"], entry.data["source_id"]
     )
     try:
         if msg["action"] == "routes":

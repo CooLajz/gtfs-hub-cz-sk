@@ -33,6 +33,7 @@
       "no_sources": "No timetable source is enabled on the server. Enable a source in the parser settings."
     },
     "abort": {
+      "missing_source": "No transport network is selected. Add a new connection.",
       "already_configured": "This source is already configured. Add another board under the existing source.",
       "reconfigure_successful": "Source URL saved."
     }

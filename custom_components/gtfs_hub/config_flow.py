@@ -8,7 +8,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .client import DEFAULT_SOURCE, APIError, Client, normalize_url
+from .client import APIError, Client, normalize_url
 from .const import DOMAIN
 
 # Required HA select fields reject empty strings even when an option is selected.
@@ -76,12 +76,15 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reconfigure(self, user_input=None):
         entry = self._get_reconfigure_entry()
+        source_id = entry.data.get("source_id")
+        if not isinstance(source_id, str) or not source_id:
+            return self.async_abort(reason="missing_source")
         errors = {}
         if user_input:
             try:
                 base = normalize_url(user_input["base_url"])
                 client = Client(
-                    async_get_clientsession(self.hass), base, entry.data.get("source_id", DEFAULT_SOURCE)
+                    async_get_clientsession(self.hass), base, source_id
                 )
                 status = await client.get("status")
                 if status.get("instance_id") != entry.data["instance_id"]:
@@ -109,7 +112,7 @@ class BoardSubentryFlow(config_entries.ConfigSubentryFlow):
         self.client = Client(
             async_get_clientsession(self.hass),
             self.settings["base_url"],
-            self.settings.get("source_id", DEFAULT_SOURCE),
+            self.settings.get("source_id"),
         )
         return await self.async_step_search(user_input)
 

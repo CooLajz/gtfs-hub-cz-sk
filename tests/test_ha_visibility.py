@@ -92,7 +92,8 @@ def test_switch_persists_mode_without_reloading_other_boards(tmp_path):
         sub = SimpleNamespace(subentry_id="b", subentry_type="board", unique_id="b", title="Board",
                               data={"stop_id": "stop", "realtime": False})
         entry = Mock(entry_id="source", title="Source", pref_disable_polling=False,
-                     data={"base_url": "http://source.test", "instance_id": "source"}, subentries={"b": sub})
+                     data={"source_id": "idsjmk", "base_url": "http://source.test", "instance_id": "source"},
+                     subentries={"b": sub})
         with patch("custom_components.gtfs_hub.async_get_clientsession"), \
              patch("custom_components.gtfs_hub.Client") as client:
             client.return_value.statistics = AsyncMock(return_value={"lifetime": {}})

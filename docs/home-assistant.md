@@ -61,6 +61,8 @@ Samotný seznam HACS může nadále zobrazovat zástupnou ikonu kvůli [známém
 
 ## Přidání serveru a první tabule
 
+Při přechodu z interní verze přidejte připojení znovu, pokud v něm chybí vybraná oblast.
+
 V **Nastavení → Zařízení a služby → Přidat integraci → GTFS Hub CZ/SK** vyberte oblast **IDS JMK** nebo **Bratislava (MHD)**. Pro každou oblast přidejte vlastní připojení. Bratislavu nejprve zapněte v nastavení parseru.
 
 1. Zadejte adresu serveru, například `http://192.168.1.10:8080`. Pokud používáte webový kontejner, můžete zadat jeho adresu a port; `/api` proxy je jeho součástí.
