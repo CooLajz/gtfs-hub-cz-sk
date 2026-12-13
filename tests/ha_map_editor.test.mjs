@@ -5,14 +5,15 @@ const elements=new Map();
 globalThis.HTMLElement=class {
   attachShadow(){
     const nodes=new Map();
-    this.shadowRoot={innerHTML:'',querySelector:s=>{if(s==='#retry')return null;if(!nodes.has(s))nodes.set(s,{});return nodes.get(s);},querySelectorAll:()=>[]};
+    this.shadowRoot={innerHTML:'',querySelector:s=>{if(s==='#retry')return null;if(!nodes.has(s))nodes.set(s,{setAttribute(){}});return nodes.get(s);},querySelectorAll:()=>[]};
   }
   dispatchEvent(){}
 };
 globalThis.customElements={get:n=>elements.get(n),define:(n,v)=>elements.set(n,v)};
 globalThis.window={};
 const source=await readFile(new URL('../custom_components/gtfs_hub/www/gtfs-hub-map-card.js',import.meta.url));
-await import(`data:text/javascript;base64,${source.toString('base64')}`);
+const localize=await readFile(new URL('../custom_components/gtfs_hub/www/localize.js',import.meta.url));
+await import(`data:text/javascript;base64,${Buffer.from(source.toString().replace('./localize.js', `data:text/javascript;base64,${localize.toString('base64')}`)).toString('base64')}`);
 const Editor=elements.get('gtfs-hub-map-card-editor');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture(){
@@ -110,4 +111,57 @@ test('selected detail follows vehicle updates without refetching geometry, inclu
   current={...current,service_date:'2026-10-17'};
   await card.refresh();
   assert.equal(card.selected,null);
+});
+
+test('map editor defaults only new cards to auto and changing language does not refetch catalogues', async()=>{
+  const Card=elements.get('gtfs-hub-map-card');
+  assert.equal(Card.getStubConfig().language,'auto');
+  assert.equal(Object.hasOwn(Card.getStubConfig(),'title'),false);
+  const {editor,hass,calls}=fixture();await flush();
+  assert.equal(Object.hasOwn(editor.config,'language'),false);
+  editor.setConfig({...editor.config,language:'auto'});
+  editor.hass={...hass,language:'en'};await flush();
+  assert.match(editor.shadowRoot.innerHTML,/Data source/);
+  assert.match(editor.shadowRoot.innerHTML,/Tam/);
+  assert.equal(calls.length,2);
+  editor.hass={...hass,language:'cs'};await flush();
+  assert.match(editor.shadowRoot.innerHTML,/Zdroj dat/);
+  assert.equal(calls.length,2);
+  editor.setConfig({...editor.config,language:'en'});await flush();
+  assert.match(editor.shadowRoot.innerHTML,/Data source/);
+  editor.setConfig({...editor.config,title:'Moje mapa'});
+  assert.equal(editor.config.language,'en');
+});
+
+test('map editor unrelated saves do not insert language and selecting the default removes it',async()=>{
+  const {editor}=fixture();await flush();
+  const events=[];editor.dispatchEvent=event=>events.push(event);
+  editor.shadowRoot.querySelector('#title').onchange({target:{value:'Česká'}});
+  assert.equal(Object.hasOwn(events.at(-1).detail.config,'language'),false);
+  editor.shadowRoot.querySelector('#language').onchange({target:{value:'en'}});
+  assert.equal(events.at(-1).detail.config.language,'en');
+  editor.shadowRoot.querySelector('#language').onchange({target:{value:'default'}});
+  assert.equal(Object.hasOwn(events.at(-1).detail.config,'language'),false);
+});
+
+test('live map language changes relabel cached positions and trip details without fetching data',()=>{
+  const Card=elements.get('gtfs-hub-map-card'),card=new Card();
+  let requests=0;
+  Object.assign(card,{map:{},_hass:{language:'cs'},config:{language:'auto',refresh_interval:30,selections:[]},status:{},detail:{},
+    init(){},call(){requests++;},selected:{line:'12',destination:'Česká',id:'V',updated_at:'2026-10-13T12:00:00Z'},
+    selectedStops:[{name:'Šilingrovo náměstí'}]});
+  card.renderVehicleStatus({realtime_enabled:true,vehicles:[{position:{lat:49,lon:16}}]});
+  card.hass={language:'en'};
+  assert.match(card.status.textContent,/1 vehicle · no update/);
+  assert.match(card.detail.innerHTML,/Vehicle V/);
+  assert.match(card.detail.innerHTML,/Česká/);
+  assert.match(card.detail.innerHTML,/Šilingrovo náměstí/);
+  card.hass={language:'cs'};
+  assert.match(card.status.textContent,/1 vozidlo · bez aktualizace/);
+  assert.match(card.detail.innerHTML,/Vozidlo V/);
+  const selected=card.selected;
+  card.setConfig({...card.config,language:'en'});
+  assert.match(card.detail.innerHTML,/Vehicle V/);
+  assert.equal(card.selected,selected);
+  assert.equal(requests,0);
 });

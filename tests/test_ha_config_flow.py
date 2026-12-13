@@ -75,9 +75,18 @@ def test_card_registration_uses_content_version():
             assert paths[0].path == str(path)
             assert paths[0].cache_headers is False
             helper = CARD_PATH.with_name("board-visibility.js").read_bytes()
+            helper += CARD_PATH.with_name("localize.js").read_bytes()
             version = sha256(path.read_bytes() + helper).hexdigest()[:12]
             register.assert_any_call(hass, f"{url}?v={version}")
         assert register.call_count == 3
+        assets = [
+            asset
+            for call in hass.http.async_register_static_paths.call_args_list
+            for asset in call.args[0]
+        ]
+        localization = next(asset for asset in assets if asset.url_path == "/gtfs_hub/localize.js")
+        assert localization.path == str(CARD_PATH.with_name("localize.js"))
+        assert localization.cache_headers is False
 
     asyncio.run(run())
 

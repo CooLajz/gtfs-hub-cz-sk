@@ -92,6 +92,30 @@ Zastávku, linku a směr určuje vybraný senzor. Karta zobrazí nejvýše tolik
 
 *Skutečné karty vykreslené mimo HA s ukázkovými daty; okolní stránka není rozhraním HA. [Původ snímků](screenshots/README.md).*
 
+### Jazyk karet
+
+Všechny tři karty podporují češtinu a angličtinu. Nové karty přidané přes
+nabídku dashboardu mají `language: auto` a sledují jazyk Home Assistantu
+aktuálního uživatele. Nepodporovaný jazyk HA se v tomto režimu zobrazí anglicky.
+V editoru můžete pro každou kartu vybrat také pevnou češtinu (`cs`) nebo
+angličtinu (`en`), nezávisle na jazyce HA.
+
+Existující konfigurace bez klíče `language` zůstává česky. Aktualizace ani
+uložení jiné volby v editoru tento klíč nepřidává. Volba **Čeština (výchozí)**
+jej odstraní; ručně zapsaná karta bez klíče je také vždy česká. Pro automatický
+jazyk jej uveďte výslovně:
+
+```yaml
+type: custom:gtfs-hub-departures-card
+entity: sensor.gtfs_hub_moje_tabule
+language: auto
+```
+
+Jazyk mění pouze popisky, stavové zprávy a formátování karty. Názvy zastávek,
+cílové směry, vlastní nadpisy a původní texty upozornění se nepřekládají.
+Časové pásmo a obnovování dat se nemění. Výběr karty v nabídce dashboardu
+nadále používá české názvy.
+
 ### Detail po klepnutí
 
 Klepnutím na odjezdovou kartu otevřete větší okno se stejným vzhledem a nastavením sloupců. V editoru nastavte zvlášť **Počet odjezdů na kartě** (`limit`) a **Počet odjezdů v detailu po klepnutí** (`detail_limit`, výchozí 12, rozsah 1–50). Například `limit: 3` a `detail_limit: 12` ponechá na dashboardu tři odjezdy a v detailu zobrazí až dvanáct. Skutečné maximum vždy určuje počet odjezdů poskytovaných senzorem.
