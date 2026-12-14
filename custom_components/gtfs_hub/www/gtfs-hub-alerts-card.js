@@ -9,6 +9,9 @@ if (globalThis.document?.querySelector?.("home-assistant")) {
 }
 
 import { BoardVisibility } from "./board-visibility.js";
+// Version the dictionary with the card to invalidate browser caches.
+const { resolveLanguage, validateLanguage, translate, languageOptions, editorConfig } =
+  await import(new URL("./localize.js", import.meta.url).href + new URL(import.meta.url).search);
 /* Alerts from board sensor attributes; no independent API requests. */
 const TYPE = "gtfs-hub-alerts-card";
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -20,17 +23,18 @@ export function alertMarkup(alert) {
   return escape(alert.description || alert.title);
 }
 
-export function collectAlerts(states, entities, now = Date.now()) {
+export function collectAlerts(states, entities, now = Date.now(), language = "cs") {
   const merged = new Map(), issues = [];
+  const t = (key, values) => translate(language, key, values);
   for (const id of [...new Set(entities)]) {
     const state = states?.[id], a = state?.attributes ?? {};
     const name = a.stop_name || a.friendly_name || id;
     const age = now - Date.parse(a.generated_at);
-    if (a.refresh_pending || a.refresh_active === false) { issues.push(`${name}: čeká se na obnovení při zobrazení`); continue; }
-    if (!state || state.state === "unavailable") { issues.push(`${name}: senzor není dostupný`); continue; }
-    if (a.realtime_enabled === false) { issues.push(`${name}: realtime je na serveru vypnutý`); continue; }
-    if (a.alerts_supported === false || !Array.isArray(a.alerts)) { issues.push(`${name}: aktualizujte API a integraci pro podporu upozornění`); continue; }
-    if (a.alerts_stale !== false || !Number.isFinite(age) || age > 120000 || age < -60000) { issues.push(`${name}: upozornění nejsou aktuální`); continue; }
+    if (a.refresh_pending || a.refresh_active === false) { issues.push(t("alerts.source_pending", { name })); continue; }
+    if (!state || state.state === "unavailable") { issues.push(t("alerts.source_unavailable", { name })); continue; }
+    if (a.realtime_enabled === false) { issues.push(t("alerts.source_disabled", { name })); continue; }
+    if (a.alerts_supported === false || !Array.isArray(a.alerts)) { issues.push(t("alerts.source_unsupported", { name })); continue; }
+    if (a.alerts_stale !== false || !Number.isFinite(age) || age > 120000 || age < -60000) { issues.push(t("alerts.source_stale", { name })); continue; }
     for (const alert of a.alerts) {
       if (!alert || typeof alert !== "object") continue;
       // Never merge different text under the same provider ID or across server versions.
@@ -70,10 +74,11 @@ const styles = `
 class AlertsCard extends HTMLElement {
   constructor() { super(); this.attachShadow({mode:"open"}); this.visibility = new BoardVisibility(this, () => (this.config?.entities || [])); }
   setConfig(config) {
-    if (!Array.isArray(config.entities) || !config.entities.length || config.entities.some(id=>typeof id!=="string" || !id.startsWith("sensor."))) throw new Error("Vyberte alespoň jeden senzor odjezdové tabule GTFS Hub CZ/SK.");
+    validateLanguage(config.language);
+    if (!Array.isArray(config.entities) || !config.entities.length || config.entities.some(id=>typeof id!=="string" || !id.startsWith("sensor."))) throw new Error(translate(resolveLanguage(config.language, this.hassLanguage), "alerts.entity_error"));
     this.config = {...config, entities:[...new Set(config.entities)]}; this.visibility.update(); this.render();
   }
-  set hass(hass) { this.states = hass.states; this.visibility.setHass(hass); this.render(); }
+  set hass(hass) { this.hassLanguage = hass.language; this.states = hass.states; this.visibility.setHass(hass); this.render(); }
   connectedCallback() {
     this.visibility.connect();
     const request = new CustomEvent("context-request", {bubbles:true,composed:true});
@@ -86,18 +91,21 @@ class AlertsCard extends HTMLElement {
   getCardSize() { return 3; }
   getGridOptions() { return {columns:12,min_columns:6}; }
   static getConfigElement() { return document.createElement(`${TYPE}-editor`); }
-  static getStubConfig(hass) { return {entities:Object.keys(hass.states).filter(id=>id.startsWith("sensor.") && hass.states[id].attributes.stop_id && Array.isArray(hass.states[id].attributes.departures)).slice(0,1)}; }
+  static getStubConfig(hass) { return {entities:Object.keys(hass.states).filter(id=>id.startsWith("sensor.") && hass.states[id].attributes.stop_id && Array.isArray(hass.states[id].attributes.departures)).slice(0,1), language:"auto"}; }
   render() {
     if (!this.config) return;
-    const {alerts,issues} = collectAlerts(this.states,this.config.entities);
-    if (this.visibility.error) issues.push("Odběr tabulí se nepodařilo obnovit. Zkontrolujte připojení a aktualizaci integrace.");
-    const html = `<style>${styles}</style><ha-card><header><ha-icon icon="mdi:alert-outline" aria-hidden="true"></ha-icon><h2>${escape(this.config.title || "Upozornění GTFS Hub CZ/SK")}</h2><span class="count">${alerts.length}</span></header>
-      ${issues.length ? `<div class="issues" role="status">Některé zdroje nelze ověřit.<ul>${issues.map(s=>`<li>${escape(s)}</li>`).join("")}</ul></div>` : ""}
+    const language = resolveLanguage(this.config.language, this.hassLanguage);
+    this.lang = language;
+    const t = (key, values) => translate(language, key, values);
+    const {alerts,issues} = collectAlerts(this.states,this.config.entities,Date.now(),language);
+    if (this.visibility.error) issues.push(t("alerts.subscription_error"));
+    const html = `<style>${styles}</style><ha-card><header><ha-icon icon="mdi:alert-outline" aria-hidden="true"></ha-icon><h2>${escape(this.config.title || t("alerts.title"))}</h2><span class="count">${alerts.length}</span></header>
+      ${issues.length ? `<div class="issues" role="status">${t("alerts.issues")}<ul>${issues.map(s=>`<li>${escape(s)}</li>`).join("")}</ul></div>` : ""}
       ${alerts.length ? `<div class="items">${alerts.map(a=>{
-        const heading = a.description?.split("\n").find(s=>s.trim()) || a.title || "Upozornění";
+        const heading = a.description?.split("\n").find(s=>s.trim()) || a.title || t("alerts.fallback");
         const url=safeUrl(a.url);
-        return `<details data-key="${escape(a.mergeKey)}"><summary>${escape(heading)}<span class="lines">${a.matched_lines.length ? `Linky: ${escape(a.matched_lines.join(", "))}` : escape(a.title)}${a.scope === "line" ? " · Omezení na lince" : ""}</span></summary><div class="body"><div class="description${a.description_html || a.title_html ? " rich" : ""}">${alertMarkup(a)}</div>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">Informace dopravního systému ↗</a>` : ""}<p class="sources">Tabule: ${escape(a.sources.join(" · "))}</p></div></details>`;
-      }).join("")}</div>` : `<div class="message">${issues.length ? "Z dostupných aktuálních zdrojů nejsou hlášena upozornění." : "Pro vybrané tabule nejsou hlášena žádná upozornění."}</div>`}
+        return `<details data-key="${escape(a.mergeKey)}"><summary>${escape(heading)}<span class="lines">${a.matched_lines.length ? escape(t("alerts.lines", { lines: a.matched_lines.join(", ") })) : escape(a.title)}${a.scope === "line" ? ` · ${t("alerts.line_restriction")}` : ""}</span></summary><div class="body"><div class="description${a.description_html || a.title_html ? " rich" : ""}">${alertMarkup(a)}</div>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${t("alerts.provider_link")}</a>` : ""}<p class="sources">${escape(t("alerts.sources", { sources: a.sources.join(" · ") }))}</p></div></details>`;
+      }).join("")}</div>` : `<div class="message">${t(issues.length ? "alerts.partial_empty" : "alerts.empty")}</div>`}
       </ha-card>`;
     if (html === this.markup) return;
     const opened = new Set(Array.from(this.shadowRoot.querySelectorAll("details[open]")).map(d=>d.dataset.key));
@@ -111,17 +119,23 @@ class AlertsEditor extends HTMLElement {
   set hass(hass) { this._hass=hass;this.render(); }
   render() {
     if (!this.config || !this._hass) return;
+    const language = resolveLanguage(this.config.language, this._hass.language);
+    const t = (key) => translate(language, key);
     if (!this.form) {
       this.form=document.createElement("ha-form");
-      this.form.schema=[{name:"entities",required:true,selector:{entity:{domain:"sensor",integration:"gtfs_hub",multiple:true}}},{name:"title",selector:{text:{}}}];
-      this.form.computeLabel=s=>({entities:"Senzory odjezdových tabulí",title:"Vlastní nadpis (volitelné)"})[s.name];
-      this.form.addEventListener("value-changed",e=>{e.stopPropagation();this.config={...this.config,...e.detail.value};this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this.config},bubbles:true,composed:true}));});
+      this.form.schema=[{name:"entities",required:true,selector:{entity:{domain:"sensor",integration:"gtfs_hub",multiple:true}}},{name:"title",selector:{text:{}}},{name:"language",selector:{select:{mode:"dropdown",options:[]}}}];
+      this.form.addEventListener("value-changed",e=>{e.stopPropagation();this.config=editorConfig(this.config,e.detail.value);this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this.config},bubbles:true,composed:true}));this.render();});
       this.shadowRoot.append(this.form);
     }
-    this.form.hass=this._hass;this.form.data=this.config;
+    this.form.computeLabel=s=>t(s.name==="language"?"language.label":s.name==="entities"?"alerts.entities":"title");
+    if(this.formLanguage!==language) {
+      this.form.schema=this.form.schema.map(s=>s.name==="language"?{...s,selector:{select:{mode:"dropdown",options:languageOptions(language)}}}:s);
+      this.formLanguage=language;
+    }
+    this.form.hass=this._hass;this.form.data={...this.config,language:this.config.language??"default"};
   }
 }
 if (!customElements.get(TYPE)) customElements.define(TYPE,AlertsCard);
 if (!customElements.get(`${TYPE}-editor`)) customElements.define(`${TYPE}-editor`,AlertsEditor);
 window.customCards=window.customCards||[];
-if (!window.customCards.some(c=>c.type===TYPE)) window.customCards.push({type:TYPE,name:"GTFS Hub CZ/SK — Upozornění",description:"Výluky a omezení z více odjezdových tabulí bez duplicit.",preview:true,documentationURL:"https://github.com/CooLajz/gtfs-hub-cz-sk/blob/main/docs/home-assistant.md"});
+if (!window.customCards.some(c=>c.type===TYPE)) window.customCards.push({type:TYPE,name:translate("cs","alerts.name"),description:translate("cs","alerts.description"),preview:true,documentationURL:"https://github.com/CooLajz/gtfs-hub-cz-sk/blob/main/docs/home-assistant.md"});

@@ -11,6 +11,9 @@ class ElementStub {
   showModal() { this.open = true; }
   close() { this.open = false; this.listeners.close?.(); }
   focus() { this.focused = true; }
+  setAttribute(name, value) { (this.attributes ??= {})[name] = value; }
+  append() {}
+  style = {};
   querySelector(selector) { return (this.children ??= {})[selector] ??= new ElementStub(); }
 }
 globalThis.HTMLElement = class {
@@ -19,8 +22,9 @@ globalThis.HTMLElement = class {
 globalThis.customElements = { get: (name) => elements.get(name), define: (name, value) => elements.set(name, value) };
 globalThis.window = {};
 const helper = await readFile(new URL('../custom_components/gtfs_hub/www/board-visibility.js', import.meta.url));
+const localize = await readFile(new URL('../custom_components/gtfs_hub/www/localize.js', import.meta.url));
 const source = await readFile(new URL('../custom_components/gtfs_hub/www/gtfs-hub-departures-card.js', import.meta.url));
-const { departureView, isUpcoming, transportIcon, departureDay } = await import(`data:text/javascript;base64,${Buffer.from(source.toString().replace('./board-visibility.js', `data:text/javascript;base64,${helper.toString('base64')}`)).toString('base64')}`);
+const { departureView, isUpcoming, transportIcon, departureDay } = await import(`data:text/javascript;base64,${Buffer.from(source.toString().replace('./board-visibility.js', `data:text/javascript;base64,${helper.toString('base64')}`).replace('./localize.js', `data:text/javascript;base64,${localize.toString('base64')}`)).toString('base64')}`);
 const now = Date.parse('2026-10-11T18:00:00+02:00');
 const row = { scheduled_departure: '2026-10-11T18:03:00+02:00', departure_time: '2026-10-11T18:05:00+02:00', delay_seconds: 120 };
 
@@ -197,4 +201,63 @@ test('detail has an independent configurable limit bounded by sensor data and re
   for (const detail_limit of [0, -1, 51, 1.5, '12', null]) {
     assert.throws(() => card.setConfig({ entity, detail_limit }), /Počet odjezdů v detailu/);
   }
+});
+
+test('new cards opt into automatic language while existing and explicit cards keep their language', () => {
+  const hass = { language: 'en', states: { [entity]: { state: '5', attributes } } };
+  assert.equal(Card.getStubConfig(hass).language, 'auto');
+  const card = new Card();
+  card.setConfig({ entity });
+  card.hass = hass;
+  assert.match(card.dashboard.innerHTML, /<span>Směr<\/span>/);
+  assert.equal(Object.hasOwn(card.config, 'language'), false);
+  card.setConfig({ entity, language: 'auto' });
+  assert.match(card.dashboard.innerHTML, /<span>Destination<\/span>/);
+  assert.match(card.dashboard.innerHTML, /Zastávka/);
+  card.hass = { ...hass, language: 'cs-CZ' };
+  assert.match(card.dashboard.innerHTML, /<span>Směr<\/span>/);
+  card.setConfig({ entity, language: 'en' });
+  assert.match(card.dashboard.innerHTML, /<span>Destination<\/span>/);
+  card.openDetail();
+  card.setConfig({ entity, language: 'cs' });
+  assert.match(card.detail.innerHTML, /<span>Směr<\/span>/);
+  assert.throws(() => card.setConfig({ entity, language: 'unknown' }));
+});
+
+test('departure editor preserves missing language on unrelated saves and supports explicit overrides', () => {
+  globalThis.document = { createElement: () => new ElementStub() };
+  globalThis.CustomEvent = class { constructor(type, options) { this.type = type; Object.assign(this, options); } };
+  const Editor = elements.get('gtfs-hub-departures-card-editor');
+  const editor = new Editor();
+  const events = [];
+  editor.dispatchEvent = (event) => events.push(event);
+  editor.setConfig({ entity });
+  editor.hass = { language: 'en', states: {} };
+  const cachedOptions = new WeakMap();
+  const options = (name) => {
+    const selector = editor.form.schema.find(s => s.name === name).selector;
+    if (!cachedOptions.has(selector)) cachedOptions.set(selector, selector.select.options);
+    return cachedOptions.get(selector);
+  };
+  assert.equal(options('layout')[0].label, 'Moderní');
+  assert.equal(options('language')[0].label, 'Čeština (výchozí)');
+  editor.form.listeners['value-changed']({ stopPropagation() {}, detail: { value: { ...editor.form.data, title: 'Moje zastávka' } } });
+  assert.equal(Object.hasOwn(events.at(-1).detail.config, 'language'), false);
+  editor.form.listeners['value-changed']({ stopPropagation() {}, detail: { value: { ...editor.form.data, language: 'auto' } } });
+  assert.equal(events.at(-1).detail.config.language, 'auto');
+  assert.equal(options('layout')[0].label, 'Modern');
+  assert.equal(options('language')[0].label, 'Czech (default)');
+  editor.hass = { language: 'en', states: {} };
+  assert.equal(editor.form.computeLabel({ name: 'title' }), 'Custom title (optional)');
+  editor.form.listeners['value-changed']({ stopPropagation() {}, detail: { value: { ...editor.form.data, language: 'cs' } } });
+  editor.hass = { language: 'en', states: {} };
+  assert.equal(editor.form.computeLabel({ name: 'title' }), 'Vlastní nadpis (volitelné)');
+});
+
+test('English countdown and day labels preserve the source timezone and effective departure', () => {
+  assert.equal(departureView({ ...row, cancelled: true }, now, 'Europe/Prague', 'en').countdown, 'Cancelled');
+  assert.equal(departureView(row, now + 7 * 60000, 'Europe/Prague', 'en').countdown, 'Departed');
+  assert.equal(departureDay('2026-10-12T00:05:00+02:00', Date.parse('2026-10-11T23:55:00+02:00'), 'Europe/Prague', 'en'), 'tomorrow');
+  assert.equal(departureView(row, now, 'Europe/Prague', 'en').scheduled, '18:03');
+  assert.equal(departureView(row, now, 'Europe/Prague', 'en').countdown, '5');
 });

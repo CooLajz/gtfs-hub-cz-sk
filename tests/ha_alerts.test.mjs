@@ -3,12 +3,13 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {alertMarkup as webMarkup} from '../web/src/alerts.js';
 const elements=new Map();
-globalThis.HTMLElement=class {attachShadow(){this.shadowRoot={innerHTML:'',querySelectorAll:()=>[]};}};
+globalThis.HTMLElement=class {attachShadow(){this.shadowRoot={innerHTML:'',querySelectorAll:()=>[],append(){}};}};
 globalThis.customElements={get:n=>elements.get(n),define:(n,v)=>elements.set(n,v)};
 globalThis.window={};
 const helper = await readFile(new URL('../custom_components/gtfs_hub/www/board-visibility.js', import.meta.url));
+const localize = await readFile(new URL('../custom_components/gtfs_hub/www/localize.js', import.meta.url));
 const source=await readFile(new URL('../custom_components/gtfs_hub/www/gtfs-hub-alerts-card.js',import.meta.url));
-const {collectAlerts,alertMarkup}=await import(`data:text/javascript;base64,${Buffer.from(source.toString().replace('./board-visibility.js', `data:text/javascript;base64,${helper.toString('base64')}`)).toString('base64')}`);
+const {collectAlerts,alertMarkup}=await import(`data:text/javascript;base64,${Buffer.from(source.toString().replace('./board-visibility.js', `data:text/javascript;base64,${helper.toString('base64')}`).replace('./localize.js', `data:text/javascript;base64,${localize.toString('base64')}`)).toString('base64')}`);
 const now=Date.now();
 const alert={id:'1',key:'same',title:'Výluka',description:'Popis',matched_lines:['25'],scope:'line'};
 const state=(alerts,extra={})=>({state:'unknown',attributes:{alerts,alerts_stale:false,generated_at:new Date(now).toISOString(),...extra}});
@@ -52,4 +53,46 @@ test('web and HA preserve server formatting and reject markup outside the format
   c.hass={states:{'sensor.a':state([{...alert,description_html:html}])}};
   assert.ok(c.shadowRoot.innerHTML.includes(html));
   assert.ok(c.shadowRoot.innerHTML.includes('class="description rich"'));
+});
+
+test('alert chrome follows per-card language without translating provider messages or stop names',()=>{
+  const Card=elements.get('gtfs-hub-alerts-card'),card=new Card();
+  const hass={language:'en',states:{'sensor.a':state([alert],{stop_name:'Česká'})}};
+  assert.equal(Card.getStubConfig(hass).language,'auto');
+  card.setConfig({entities:['sensor.a'],language:'auto'});card.hass=hass;
+  assert.match(card.shadowRoot.innerHTML,/Service alerts/);
+  assert.match(card.shadowRoot.innerHTML,/Lines: 25/);
+  assert.match(card.shadowRoot.innerHTML,/Výluka/);
+  assert.match(card.shadowRoot.innerHTML,/Popis/);
+  assert.match(card.shadowRoot.innerHTML,/Česká/);
+  card.hass={...hass,language:'cs'};
+  assert.match(card.shadowRoot.innerHTML,/Upozornění GTFS Hub/);
+  card.setConfig({entities:['sensor.a']});card.hass=hass;
+  assert.match(card.shadowRoot.innerHTML,/Upozornění GTFS Hub/);
+  assert.equal(Object.hasOwn(card.config,'language'),false);
+  card.setConfig({entities:['sensor.a'],language:'en'});
+  card.hass={...hass,states:{'sensor.a':state([],{stop_name:'Česká',alerts_stale:true})}};
+  assert.match(card.shadowRoot.innerHTML,/Česká: alerts are out of date/);
+});
+
+test('alert editor saves unrelated fields without adding language and preserves explicit auto',()=>{
+  let form;
+  globalThis.document={createElement:()=>form={addEventListener(type,listener){this[type]=listener;}}};
+  globalThis.CustomEvent=class {constructor(type,options){this.type=type;Object.assign(this,options);}};
+  const Editor=elements.get('gtfs-hub-alerts-card-editor'),editor=new Editor(),events=[];
+  editor.dispatchEvent=event=>events.push(event);
+  editor.setConfig({entities:['sensor.a']});editor.hass={language:'en'};
+  const cachedOptions=new WeakMap();
+  const options=()=>{
+    const selector=form.schema.find(s=>s.name==='language').selector;
+    if(!cachedOptions.has(selector))cachedOptions.set(selector,selector.select.options);
+    return cachedOptions.get(selector);
+  };
+  assert.equal(options()[0].label,'Čeština (výchozí)');
+  form['value-changed']({stopPropagation(){},detail:{value:{...form.data,title:'Výluky'}}});
+  assert.equal(Object.hasOwn(events.at(-1).detail.config,'language'),false);
+  form['value-changed']({stopPropagation(){},detail:{value:{...form.data,language:'auto'}}});
+  assert.equal(events.at(-1).detail.config.language,'auto');
+  assert.equal(options()[0].label,'Czech (default)');
+  assert.equal(form.computeLabel({name:'title'}),'Custom title (optional)');
 });

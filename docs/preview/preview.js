@@ -119,6 +119,7 @@ vehicles.forEach((v) => {
   v.service_date = "2026-10-13";
 });
 const hass = {
+  language: new URLSearchParams(location.search).get("ha_language") || "cs",
   states: { "sensor.gtfs_hub_demo": { state: "4", attributes } },
   user: { id: "docs" },
   callWS: async (request) =>
@@ -130,7 +131,8 @@ const hass = {
 };
 function add(target, type, config) {
   const card = document.createElement(type);
-  card.setConfig(config);
+  const language = new URLSearchParams(location.search).get("language");
+  card.setConfig(language ? { ...config, language } : config);
   card.hass = hass;
   document.getElementById(target).append(card);
   return card;
