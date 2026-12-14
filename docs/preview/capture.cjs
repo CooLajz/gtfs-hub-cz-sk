@@ -18,7 +18,7 @@ let browser;
     document
       .querySelector("gtfs-hub-map-card")
       ?.shadowRoot.querySelector(".status")
-      ?.textContent.startsWith("2 vozidel"),
+      ?.textContent.startsWith("2 vozidla"),
   );
   await page.waitForTimeout(2000);
   await page.locator("gtfs-hub-alerts-card summary").click();
@@ -49,7 +49,7 @@ let browser;
     document
       .querySelector("gtfs-hub-map-card")
       ?.shadowRoot.querySelector(".status")
-      ?.textContent.startsWith("2 vozidel"),
+      ?.textContent.startsWith("2 vozidla"),
   );
   await page.waitForTimeout(1500);
   await page.screenshot({
@@ -69,6 +69,16 @@ let browser;
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   )
     throw new Error("Náhled přetéká na mobilní šířce.");
+  await page.goto("http://127.0.0.1:18765/docs/preview/?language=auto&ha_language=en");
+  await page.waitForFunction(() =>
+    document.querySelector("gtfs-hub-map-card")?.shadowRoot.querySelector(".status")?.textContent.startsWith("2 vehicles"),
+  );
+  await page.locator("gtfs-hub-alerts-card summary").click();
+  const english = await page.locator("gtfs-hub-departures-card").first().evaluate(card => card.shadowRoot.textContent);
+  if (!english.includes("Destination") || !english.includes("Nemocnice Bohunice"))
+    throw new Error("English labels must preserve Czech destination names.");
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+    throw new Error("English cards overflow on mobile.");
   const fixture = await page.evaluate(() => window.docsFixture);
   await page.setViewportSize({ width: 1200, height: 1000 });
   await page.route("**/api/v1/**", async (route) => {

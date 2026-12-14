@@ -104,6 +104,22 @@ Piktogramy dopravy a vybavení pocházejí z [Material Design Icons od Pictogram
 
 ## Úpravy dokumentace a obrázků
 
+### Překlady dashboardových karet
+
+Sdílený modul `custom_components/gtfs_hub/www/localize.js` obsahuje slovníky
+zpráv a metadata jazyků v `LANGUAGES`. Pro další jazyk přidejte jeho kód,
+nativní název, locale pro `Intl` a slovník se stejnými klíči. Zprávy jsou celé
+věty s pojmenovanými parametry; množná čísla používají kategorie
+`Intl.PluralRules` (`one`, `few`, `other` podle jazyka). Chybějící překlad klíče
+použije českou zprávu. Hodnoty ze zdrojů dat do slovníků nepatří a před vložením
+do HTML se nadále escapují.
+
+Pouze `getStubConfig` nových karet přidává `language: auto`. Výchozí hodnoty,
+`setConfig` a editory nesmějí změnit existující konfiguraci bez tohoto klíče.
+Při změně jazyka HA se režim `auto` překreslí bez dalšího datového požadavku.
+Testy pokrývají také explicitní jazyk opačný k HA, zachování českých textů
+poskytovatele a ukládání nesouvisejících voleb bez migrace jazyka.
+
 Uživatelské postupy patří do [návodu HA](home-assistant.md), provozní nastavení do [provozního návodu](deployment.md) a datové kontrakty do [reference API](api.md). Ve veřejných českých textech používejte vykání.
 
 Obrázky vykreslují skutečné zdrojové soubory karet s umělými daty. [Původ a obnova screenshotů](screenshots/README.md) uvádí postup, omezení a ověření. Při změně karet aktualizujte také jejich obrázky. Postup vydávání a CI je popsán v [releases.md](releases.md).

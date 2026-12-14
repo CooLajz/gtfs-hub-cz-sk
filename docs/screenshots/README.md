@@ -37,6 +37,6 @@ npm install --prefix /tmp/gtfs-hub-docs-tools playwright@1.64.0
 NODE_PATH=/tmp/gtfs-hub-docs-tools/node_modules node docs/preview/capture.cjs
 ```
 
-Příkaz přepíše čtyři PNG v tomto adresáři. Po dokončení zastavte oba servery pomocí Ctrl+C. Náhled lze otevřít i ručně na `http://127.0.0.1:18765/docs/preview/`; bez zmrazení času použije aktuální čas prohlížeče.
+Příkaz přepíše čtyři PNG v tomto adresáři. Po dokončení zastavte oba servery pomocí Ctrl+C. Náhled lze otevřít i ručně na `http://127.0.0.1:18765/docs/preview/`; bez zmrazení času použije aktuální čas prohlížeče. Parametry `?language=auto&ha_language=en` předvedou automatickou angličtinu; bez nich zůstanou karty bez jazykového klíče české.
 
 Skript kontroluje vykreslení mapy, rozbalí upozornění, otevře detail vozidla a API dialog webu, zaznamenává chyby JavaScriptu a kontroluje vodorovné přetečení na mobilu. Před zveřejněním obrázky také vizuálně ověřte: text, načtený podklad, atribuci a označení ukázkových dat. Pokud se změnil datový kontrakt nebo názvy prvků, upravte současně `preview.js` a snímkovací skript.

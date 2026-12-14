@@ -8,6 +8,10 @@ if (globalThis.document?.querySelector?.("home-assistant")) {
   }
 }
 
+// Version the dictionary with the card to invalidate browser caches.
+const { resolveLanguage, validateLanguage, locale, translate, languageOptions, editorConfig } =
+  await import(new URL("./localize.js", import.meta.url).href + new URL(import.meta.url).search);
+
 /* Vehicle data travel through HA WebSocket; no per-vehicle entities. */
 const TYPE = "gtfs-hub-map-card";
 const esc = (value) =>
@@ -50,7 +54,7 @@ function loadMap() {
       script.onerror = () => {
         leaflet = null;
         script.remove();
-        reject(new Error("Mapovou knihovnu nelze načíst."));
+        reject(new Error("map.library_error"));
       };
       document.head.append(script);
     });
@@ -65,6 +69,8 @@ class MapCard extends HTMLElement {
     this.overview = false;
   }
   setConfig(config) {
+    validateLanguage(config.language);
+    const t = (key) => translate(resolveLanguage(config.language, this._hass?.language), key);
     if (
       config.selections &&
       (!Array.isArray(config.selections) ||
@@ -74,17 +80,25 @@ class MapCard extends HTMLElement {
             typeof s.route_id !== "string" || typeof s.direction !== "string",
         ))
     )
-      throw new Error("Vyberte nejvýše 20 linek a jejich směry.");
+      throw new Error(t("map.selections_error"));
     const interval = config.refresh_interval ?? 30;
     if (!Number.isInteger(interval) || interval < 5 || interval > 3600)
       throw new Error(
-        "Interval obnovování musí být celé číslo od 5 do 3600 sekund.",
+        t("map.interval_error"),
       );
+    const previous = this.config;
     this.config = {
       ...config,
       refresh_interval: interval,
       selections: config.selections || [],
     };
+    if ((this.map || this.initializing) && previous?.entry_id === this.config.entry_id &&
+        previous?.refresh_interval === interval &&
+        JSON.stringify(previous?.selections) === JSON.stringify(this.config.selections)) {
+      this.restoreOverview();
+      this.renderLanguage();
+      return;
+    }
     this.generation++;
     this.selected = null;
     this.stopsLoaded = false;
@@ -99,13 +113,51 @@ class MapCard extends HTMLElement {
     this.fitted = false;
     this.restoreOverview();
     this.startTimer();
+    this.renderLanguage();
     this.init();
     this.refresh();
   }
   set hass(value) {
+    const language = this.language;
     this._hass = value;
+    if (language !== this.language) this.renderLanguage();
     this.restoreOverview();
     this.init();
+  }
+  get language() {
+    return resolveLanguage(this.config?.language, this._hass?.language);
+  }
+  t(key, values) {
+    return translate(this.language, key, values);
+  }
+  showStatus(key) {
+    this.statusKey = key;
+    if (this.status) this.status.textContent = this.t(key);
+  }
+  renderLanguage() {
+    this.lang = this.language;
+    if (!this.status) return;
+    this.shadowRoot.querySelector("h2").textContent = this.config.title || this.t("map.title");
+    const button = this.shadowRoot.querySelector('button[role="switch"]');
+    button.textContent = this.t("map.overview");
+    button.title = this.t("map.overview_hint");
+    this.shadowRoot.querySelector(".map").setAttribute("aria-label", this.t("map.label"));
+    if (this.statusKey) this.showStatus(this.statusKey);
+    else if (this.vehicleData) this.renderVehicleStatus(this.vehicleData);
+    this.showStopsStatus(this.stopsStatusKey);
+    if (this.selected && this.selectedStops) this.renderTripDetail(this.selected, this.selectedStops);
+    else if (this.selected && this.tripStatus) this.detail.textContent = this.t(this.tripStatus, {
+      line: this.selected.line, destination: this.selected.destination,
+    });
+  }
+  renderVehicleStatus(data) {
+    this.vehicleData = data;
+    this.statusKey = undefined;
+    const count = (data.vehicles || []).filter(v => !v.stale && v.position &&
+      Number.isFinite(v.position.lat) && Number.isFinite(v.position.lon)).length;
+    this.status.textContent = !data.realtime_enabled ? this.t("map.disabled") : data.stale ? this.t("map.stale")
+      : this.t("map.vehicles", { count, time: data.updated_at ? new Date(data.updated_at).toLocaleTimeString(locale(this.language)) : this.t("map.no_update") }) +
+        (count ? "" : ` · ${this.t("map.no_positions")}`);
   }
   restoreOverview() {
     if (!this.config || !this._hass) return;
@@ -136,7 +188,7 @@ class MapCard extends HTMLElement {
     return document.createElement(`${TYPE}-editor`);
   }
   static getStubConfig() {
-    return { title: "Mapa vehyklů", refresh_interval: 30, selections: [] };
+    return { language: "auto", refresh_interval: 30, selections: [] };
   }
   getCardSize() {
     return 7;
@@ -189,9 +241,11 @@ class MapCard extends HTMLElement {
     )
       return;
     this.initializing = true;
-    this.shadowRoot.innerHTML = `<link rel="stylesheet" href="/gtfs_hub/map-vendor/leaflet.css"><style>${css}</style><ha-card><header><div class="heading"><h2>${esc(this.config.title || "Mapa vehyklů")}</h2><div class="status" role="status">Načítání mapy…</div><div class="stops-status" role="status" hidden></div></div><button role="switch" aria-checked="${this.overview}" title="Automaticky přizpůsobovat mapu všem vozidlům">Přehled</button></header><div class="map" aria-label="Mapa vozidel GTFS Hub CZ/SK"></div><div class="detail"></div></ha-card>`;
+    this.lang = this.language;
+    this.shadowRoot.innerHTML = `<link rel="stylesheet" href="/gtfs_hub/map-vendor/leaflet.css"><style>${css}</style><ha-card><header><div class="heading"><h2>${esc(this.config.title || this.t("map.title"))}</h2><div class="status" role="status"></div><div class="stops-status" role="status" hidden></div></div><button role="switch" aria-checked="${this.overview}" title="${this.t("map.overview_hint")}">${this.t("map.overview")}</button></header><div class="map" aria-label="${this.t("map.label")}"></div><div class="detail"></div></ha-card>`;
     this.status = this.shadowRoot.querySelector(".status");
     this.detail = this.shadowRoot.querySelector(".detail");
+    this.showStatus("map.loading");
     try {
       this.L = await loadMap();
       if (!this.isConnected) return;
@@ -223,7 +277,7 @@ class MapCard extends HTMLElement {
       this.observer.observe(this);
       await this.refresh();
     } catch (error) {
-      this.status.textContent = error.message || "Mapu nelze načíst.";
+      this.showStatus(error.message === "map.library_error" ? "map.library_error" : "map.unavailable");
     } finally {
       this.initializing = false;
     }
@@ -249,6 +303,7 @@ class MapCard extends HTMLElement {
   }
   closeDetail() {
     this.selected = null;
+    this.tripStatus = undefined;
     this.route?.clearLayers();
     if (this.detail) this.detail.textContent = "";
   }
@@ -274,11 +329,12 @@ class MapCard extends HTMLElement {
       else marker.closeTooltip();
     });
   }
-  showStopsStatus(message = "") {
+  showStopsStatus(key = "") {
+    this.stopsStatusKey = key;
     const status = this.shadowRoot.querySelector(".stops-status");
     if (!status) return;
-    status.textContent = message;
-    status.hidden = !message;
+    status.textContent = key ? this.t(key) : "";
+    status.hidden = !key;
   }
   async loadStops() {
     const generation = this.generation;
@@ -309,14 +365,13 @@ class MapCard extends HTMLElement {
       this.stopsLoaded = true;
       this.stopsError = "";
       this.showStopsStatus(
-        data.stops?.length ? "" : "Pro vybrané linky nejsou dostupné zastávky.",
+        data.stops?.length ? "" : "map.no_stops",
       );
       if (this.overview || !this.fitted) this.fit();
       this.updateStopLabels();
     } catch {
       if (generation === this.generation && this.isConnected) {
-        this.stopsError =
-          "Zastávky nelze načíst. Ověřte aktualizaci API a integrace.";
+        this.stopsError = "map.stops_error";
         this.showStopsStatus(this.stopsError);
       }
     } finally {
@@ -326,10 +381,9 @@ class MapCard extends HTMLElement {
   async refresh() {
     if (!this.map || !this.isConnected || this.visible === false || document.hidden) return;
     this.shadowRoot.querySelector("h2").textContent =
-      this.config.title || "Mapa vehyklů";
+      this.config.title || this.t("map.title");
     if (!this.config.entry_id || !this.config.selections.length) {
-      this.status.textContent =
-        "V nastavení karty vyberte zdroj, linky a směry.";
+      this.showStatus("map.choose_source");
       return;
     }
     this.loadStops();
@@ -352,11 +406,7 @@ class MapCard extends HTMLElement {
           Number.isFinite(v.position.lat) &&
           Number.isFinite(v.position.lon),
       );
-      this.status.textContent = !data.realtime_enabled
-        ? "Realtime data jsou na serveru vypnutá."
-        : data.stale
-          ? "Polohy nejsou aktuální. Čeká se na nová data."
-          : `${vehicles.length} vozidel · ${data.updated_at ? new Date(data.updated_at).toLocaleTimeString("cs-CZ") : "bez aktualizace"}${vehicles.length ? "" : " · Pro výběr nejsou dostupné aktuální polohy."}`;
+      this.renderVehicleStatus(data);
 
       for (const v of vehicles) {
         this.L.marker([v.position.lat, v.position.lon], {
@@ -396,17 +446,17 @@ class MapCard extends HTMLElement {
       this.route.clearLayers();
       this.selected = null;
       this.detail.textContent = "";
-      this.status.textContent =
-        "Mapová data nejsou dostupná. Ověřte připojení a aktualizaci API i integrace.";
+      this.showStatus("map.unavailable");
     } finally {
       if (this.pending === generation) this.pending = null;
     }
   }
   async showTrip(vehicle) {
     this.selected = vehicle;
+    this.tripStatus = "map.trip_loading";
     this.selectedStops = null;
     this.route.clearLayers();
-    this.detail.textContent = `Linka ${vehicle.line} → ${vehicle.destination} · Načítání zastávek…`;
+    this.detail.textContent = this.t("map.trip_loading", { line: vehicle.line, destination: vehicle.destination });
     const generation = this.generation;
     try {
       const trip = await this.call("trip", {
@@ -441,14 +491,17 @@ class MapCard extends HTMLElement {
       this.selectedStops = stops;
       this.renderTripDetail(vehicle, stops);
     } catch {
-      if (this.selected === vehicle && generation === this.generation)
-        this.detail.textContent = "Detail spoje není dostupný.";
+      if (this.selected === vehicle && generation === this.generation) {
+        this.tripStatus = "map.trip_error";
+        this.detail.textContent = this.t("map.trip_error");
+      }
     }
   }
   renderTripDetail(vehicle, stops) {
+    this.tripStatus = undefined;
     const delay = vehicle.current_stop?.delay_seconds;
-    const label = vehicle.current_stop?.delay_source === "vehicle_estimate" ? "Odhad zpoždění" : "Zpoždění";
-    this.detail.innerHTML = `<strong>${esc(vehicle.line)} → ${esc(vehicle.destination)}</strong><br>Vozidlo ${esc(vehicle.label || vehicle.id)} · Poloha ${esc(new Date(vehicle.updated_at).toLocaleTimeString("cs-CZ"))}${delay != null ? ` · ${label} ${Math.round(delay / 60)} min` : ""}<br>Orientační spojnice zastávek, nikoli přesný průběh trasy.<ol>${stops.map((s) => `<li>${esc(s.name)}</li>`).join("")}</ol>`;
+    const delayKey = vehicle.current_stop?.delay_source === "vehicle_estimate" ? "map.estimated_delay" : "map.delay";
+    this.detail.innerHTML = `<strong>${esc(vehicle.line)} → ${esc(vehicle.destination)}</strong><br>${esc(this.t("map.vehicle_position", { vehicle: vehicle.label || vehicle.id, time: new Date(vehicle.updated_at).toLocaleTimeString(locale(this.language)) }))}${delay != null ? ` · ${esc(this.t(delayKey, { minutes: Math.round(delay / 60) }))}` : ""}<br>${this.t("map.route_hint")}<ol>${stops.map((s) => `<li>${esc(s.name)}</li>`).join("")}</ol>`;
   }
 }
 class MapEditor extends HTMLElement {
@@ -462,6 +515,7 @@ class MapEditor extends HTMLElement {
     this.load();
   }
   set hass(value) {
+    const language = resolveLanguage(this.config?.language, this._hass?.language);
     if (this._hass?.connection !== value.connection) {
       this.sources = undefined;
       this.routeEntry = undefined;
@@ -469,6 +523,7 @@ class MapEditor extends HTMLElement {
       this.loadFailed = false;
     }
     this._hass = value;
+    if (language !== resolveLanguage(this.config?.language, value.language)) this.render();
     this.load();
   }
   async load() {
@@ -515,7 +570,7 @@ class MapEditor extends HTMLElement {
       ) {
         this.failedEntry = entry;
         this.loadFailed = true;
-        this.error = "Seznam nelze načíst. Ověřte připojení a verzi API.";
+        this.error = "map.catalogue_error";
       }
     } finally {
       this.loading = false;
@@ -539,6 +594,8 @@ class MapEditor extends HTMLElement {
   }
   render() {
     if (!this.config) return;
+    const language = resolveLanguage(this.config.language, this._hass?.language);
+    const t = (key) => translate(language, key);
     const routes =
       this.routeEntry === this.config.entry_id ? this.routes || [] : [];
     const renderKey = JSON.stringify([
@@ -547,10 +604,12 @@ class MapEditor extends HTMLElement {
       this.sources,
       routes,
       this.error,
+      language,
+      this.config.language,
     ]);
     if (renderKey === this.renderKey) {
       for (const [id, value] of [
-        ["title", this.config.title || "Mapa vehyklů"],
+        ["title", this.config.title || ""],
         ["interval", this.config.refresh_interval ?? 30],
       ]) {
         const input = this.shadowRoot.querySelector(`#${id}`);
@@ -560,14 +619,14 @@ class MapEditor extends HTMLElement {
       return;
     }
     this.renderKey = renderKey;
-    const markup = `<style>:host{display:block}*{box-sizing:border-box}label{min-width:0;display:block;margin:12px 0;font-size:14px}select,input{display:block;width:100%;padding:10px;margin-top:6px;font:inherit;background:var(--card-background-color,white);color:var(--primary-text-color);border:1px solid var(--divider-color,#bbb);border-radius:8px}.stop-option{display:flex;align-items:center;gap:8px;margin:0 0 16px}.stop-option input{width:auto;margin:0}.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;margin:10px 0}button{padding:10px;cursor:pointer}p{font-size:13px}</style><label>Zdroj dat<select id="source"><option value="">Vyberte připojení</option>${(this.sources || []).map((s) => `<option value="${esc(s.id)}" ${s.id === this.config.entry_id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label><label>Nadpis<input id="title" value="${esc(this.config.title || "Mapa vehyklů")}"></label><label>Interval obnovování (sekundy)<input id="interval" type="number" min="5" max="3600" step="1" value="${esc(this.config.refresh_interval ?? 30)}"></label><p>Výchozí interval je 30 sekund. Interval stahování dat na serveru se tím nemění.</p><p>Vyberte linky a jejich směry. Zkrácené spoje jsou zahrnuty podle směru GTFS.</p>${this.config.selections
+    const markup = `<style>:host{display:block}*{box-sizing:border-box}label{min-width:0;display:block;margin:12px 0;font-size:14px}select,input{display:block;width:100%;padding:10px;margin-top:6px;font:inherit;background:var(--card-background-color,white);color:var(--primary-text-color);border:1px solid var(--divider-color,#bbb);border-radius:8px}.stop-option{display:flex;align-items:center;gap:8px;margin:0 0 16px}.stop-option input{width:auto;margin:0}.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;margin:10px 0}button{padding:10px;cursor:pointer}p{font-size:13px}</style><label>${t("language.label")}<select id="language">${languageOptions(language).map(o=>`<option value="${o.value}" ${o.value === (this.config.language ?? "default") ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></label><label>${t("map.source")}<select id="source"><option value="">${t("map.connection")}</option>${(this.sources || []).map((s) => `<option value="${esc(s.id)}" ${s.id === this.config.entry_id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label><label>${t("map.heading")}<input id="title" value="${esc(this.config.title || "")}" placeholder="${t("map.title")}"></label><label>${t("map.interval")}<input id="interval" type="number" min="5" max="3600" step="1" value="${esc(this.config.refresh_interval ?? 30)}"></label><p>${t("map.interval_help")}</p><p>${t("map.selections_help")}</p>${this.config.selections
       .map((s, i) => {
         const route = routes.find((r) => r.id === s.route_id);
-        return `<div class="row"><label>Linka<select data-route="${i}"><option value="">Vyberte linku</option>${routes.map((r) => `<option value="${esc(r.id)}" ${r.id === s.route_id ? "selected" : ""}>${esc(r.line)} · ${esc(r.name)}</option>`).join("")}</select></label><label>Směr<select data-direction="${i}"><option value="*">Oba směry</option>${(route?.directions || []).map((d) => `<option value="${esc(d.id)}" ${s.direction === d.id ? "selected" : ""}>${esc(d.label || "Neuvedený směr")}</option>`).join("")}</select></label><button data-remove="${i}" aria-label="Odebrat linku">×</button></div><label class="stop-option"><input type="checkbox" data-stops="${i}" ${s.show_stops ? "checked" : ""}>Trvale zobrazovat zastávky této linky</label>`;
+        return `<div class="row"><label>${t("line")}<select data-route="${i}"><option value="">${t("map.choose_line")}</option>${routes.map((r) => `<option value="${esc(r.id)}" ${r.id === s.route_id ? "selected" : ""}>${esc(r.line)} · ${esc(r.name)}</option>`).join("")}</select></label><label>${t("direction")}<select data-direction="${i}"><option value="*">${t("map.both_directions")}</option>${(route?.directions || []).map((d) => `<option value="${esc(d.id)}" ${s.direction === d.id ? "selected" : ""}>${esc(d.label || t("map.unknown_direction"))}</option>`).join("")}</select></label><button data-remove="${i}" aria-label="${t("map.remove")}">×</button></div><label class="stop-option"><input type="checkbox" data-stops="${i}" ${s.show_stops ? "checked" : ""}>${t("map.show_stops")}</label>`;
       })
       .join(
         "",
-      )}<button id="add" ${!routes.length || this.config.selections.length >= 20 ? "disabled" : ""}>Přidat linku</button><p role="status">${esc(this.error || "")}</p>${this.error ? '<button id="retry">Zkusit znovu</button>' : ""}`;
+      )}<button id="add" ${!routes.length || this.config.selections.length >= 20 ? "disabled" : ""}>${t("map.add")}</button><p role="status">${this.error ? t(this.error) : ""}</p>${this.error ? `<button id="retry">${t("map.retry")}</button>` : ""}`;
     // HA updates hass frequently; identical content must keep the existing form nodes.
     if (markup === this.markup) return;
     const active = this.shadowRoot.activeElement;
@@ -592,6 +651,12 @@ class MapEditor extends HTMLElement {
       }
     }
     const retry = this.shadowRoot.querySelector("#retry");
+    const languageSelect = this.shadowRoot.querySelector("#language");
+    languageSelect.onchange = (e) => {
+      this.config = editorConfig(this.config, { language: e.target.value });
+      this.change();
+    };
+    if (active?.id === "language") languageSelect.focus();
     if (retry)
       retry.onclick = () => {
         this.failedEntry = undefined;
@@ -677,7 +742,7 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === TYPE))
   window.customCards.push({
     type: TYPE,
-    name: "GTFS Hub CZ/SK — Mapa vehyklů",
-    description: "Vozidla vybraných linek a směrů bez dalších entit.",
+    name: translate("cs", "map.name"),
+    description: translate("cs", "map.description"),
     preview: true,
   });
