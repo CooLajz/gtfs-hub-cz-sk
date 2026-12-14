@@ -92,7 +92,7 @@ class MapCard extends HTMLElement {
       refresh_interval: interval,
       selections: config.selections || [],
     };
-    if (this.map && previous?.entry_id === this.config.entry_id &&
+    if ((this.map || this.initializing) && previous?.entry_id === this.config.entry_id &&
         previous?.refresh_interval === interval &&
         JSON.stringify(previous?.selections) === JSON.stringify(this.config.selections)) {
       this.restoreOverview();
@@ -113,6 +113,7 @@ class MapCard extends HTMLElement {
     this.fitted = false;
     this.restoreOverview();
     this.startTimer();
+    this.renderLanguage();
     this.init();
     this.refresh();
   }
@@ -135,7 +136,7 @@ class MapCard extends HTMLElement {
   }
   renderLanguage() {
     this.lang = this.language;
-    if (!this.map) return;
+    if (!this.status) return;
     this.shadowRoot.querySelector("h2").textContent = this.config.title || this.t("map.title");
     const button = this.shadowRoot.querySelector('button[role="switch"]');
     button.textContent = this.t("map.overview");
@@ -650,10 +651,12 @@ class MapEditor extends HTMLElement {
       }
     }
     const retry = this.shadowRoot.querySelector("#retry");
-    this.shadowRoot.querySelector("#language").onchange = (e) => {
+    const languageSelect = this.shadowRoot.querySelector("#language");
+    languageSelect.onchange = (e) => {
       this.config = editorConfig(this.config, { language: e.target.value });
       this.change();
     };
+    if (active?.id === "language") languageSelect.focus();
     if (retry)
       retry.onclick = () => {
         this.failedEntry = undefined;

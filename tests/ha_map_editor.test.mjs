@@ -5,7 +5,28 @@ const elements=new Map();
 globalThis.HTMLElement=class {
   attachShadow(){
     const nodes=new Map();
-    this.shadowRoot={innerHTML:'',querySelector:s=>{if(s==='#retry')return null;if(!nodes.has(s))nodes.set(s,{setAttribute(){}});return nodes.get(s);},querySelectorAll:()=>[]};
+    let markup='';
+    const root={
+      activeElement:null,
+      get innerHTML(){return markup;},
+      set innerHTML(value){markup=value;nodes.clear();root.activeElement=null;},
+      querySelector(selector){
+        if(selector==='#retry')return null;
+        if(!nodes.has(selector)){
+          const attributes=new Map();
+          const node={
+            id:selector.startsWith('#')?selector.slice(1):'',
+            setAttribute(name,value){attributes.set(name,value);},
+            getAttribute(name){return attributes.get(name);},
+            focus(){root.activeElement=node;},
+          };
+          nodes.set(selector,node);
+        }
+        return nodes.get(selector);
+      },
+      querySelectorAll:()=>[],
+    };
+    this.shadowRoot=root;
   }
   dispatchEvent(){}
 };
@@ -142,6 +163,41 @@ test('map editor unrelated saves do not insert language and selecting the defaul
   assert.equal(events.at(-1).detail.config.language,'en');
   editor.shadowRoot.querySelector('#language').onchange({target:{value:'default'}});
   assert.equal(Object.hasOwn(events.at(-1).detail.config,'language'),false);
+});
+
+test('changing the map editor language preserves focus on the replacement selector',async()=>{
+  const {editor}=fixture();
+  await flush();
+  const previous=editor.shadowRoot.querySelector('#language');
+  previous.focus();
+  previous.onchange({target:{value:'en'}});
+  const current=editor.shadowRoot.querySelector('#language');
+  assert.notEqual(current,previous);
+  assert.equal(editor.shadowRoot.activeElement,current);
+  assert.match(editor.shadowRoot.innerHTML,/Card language/);
+});
+
+test('the map relabels its loading view before Leaflet becomes available',()=>{
+  const Card=elements.get('gtfs-hub-map-card'),card=new Card();
+  const config={language:'auto',refresh_interval:30,selections:[]};
+  Object.assign(card,{_hass:{language:'en'},config,initializing:true,init(){}});
+  card.status=card.shadowRoot.querySelector('.status');
+  card.showStatus('map.loading');
+
+  card.hass={language:'cs'};
+  assert.equal(card.status.textContent,'Načítání mapy…');
+  const heading=card.shadowRoot.querySelector('h2');
+  const overview=card.shadowRoot.querySelector('button[role="switch"]');
+  const map=card.shadowRoot.querySelector('.map');
+  assert.equal(heading.textContent,'Mapa vehyklů');
+  assert.equal(overview.textContent,'Přehled');
+  assert.equal(map.getAttribute('aria-label'),'Mapa vozidel GTFS Hub CZ/SK');
+
+  card.setConfig({...config,language:'en'});
+  assert.equal(card.status.textContent,'Loading map…');
+  assert.equal(heading.textContent,'Vehicle map');
+  assert.equal(overview.textContent,'Overview');
+  assert.equal(map.getAttribute('aria-label'),'GTFS Hub CZ/SK vehicle map');
 });
 
 test('live map language changes relabel cached positions and trip details without fetching data',()=>{
