@@ -2,7 +2,7 @@
 
 <img src="custom_components/gtfs_hub/brand/logo.png" alt="GTFS Hub CZ/SK API server" width="120" height="120">
 
-**Jízdní řády a odjezdy veřejné dopravy z Česka a Slovenska.** API server zpracovává IDS JMK a plánované odjezdy MHD Bratislava. U IDS JMK lze zapnout zpoždění, polohy vozidel a upozornění. Stejná data můžete zobrazit i ve webovém prohlížeči nebo použít ve vlastním displeji či aplikaci.
+**Jízdní řády a odjezdy veřejné dopravy z Česka a Slovenska.** API server zpracovává IDS JMK a plánované odjezdy MHD v Bratislavě a Olomouci. U IDS JMK lze zapnout zpoždění, polohy vozidel a upozornění. Stejná data můžete zobrazit i ve webovém prohlížeči nebo použít ve vlastním displeji či aplikaci.
 
 ## Obsah
 
@@ -75,6 +75,8 @@ KORDIS na [oficiální stránce otevřených dat](https://www.idsjmk.cz/a/kontak
 Týdenní obnova zmíněná na [portálu Brna](https://data.brno.cz/datasets/379d2e9a7907460c8ca7fda1f3e84328/about) se týká jeho kopie ke stažení; není intervalem aktualizace přímých zdrojů KORDIS používaných aplikací.
 
 Pro **MHD Bratislava** zapněte volbu **MHD Bratislava** v aplikaci HA nebo nastavte `BRATISLAVA_ENABLED=true` v Dockeru. Zdroj publikuje Dopravný podnik Bratislava pod licencí CC BY 4.0. Podrobnosti najdete v [přehledu zdrojů](docs/data-sources.md).
+
+Pro pilotní zdroj **Olomouc (MHD)** zapněte **MHD Olomouc — zapnout zdroj** v aplikaci HA nebo nastavte `OLOMOUC_ENABLED=true` v Dockeru. Plánované odjezdy tramvají a autobusů poskytuje DPMO podle vlastních [podmínek pro jízdní řády](docs/data-sources.md#olomouc-mhd).
 
 Mapový podklad používá OpenStreetMap a načítá se při zobrazení mapy v prohlížeči. Pro větší veřejné instalace zvolte vlastní vhodný mapový server v souladu s [podmínkami OSM dlaždic](https://operations.osmfoundation.org/policies/tiles/).
 

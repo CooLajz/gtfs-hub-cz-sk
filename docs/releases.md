@@ -2,7 +2,7 @@
 
 Změny se nejprve ověří v CI a na testovací instalaci. Repozitář obsahuje dva Dockerfile, HA variantu API (target `home-assistant`) a samostatnou HA integraci.
 
-1. Ověřte aktuálnost licence MIT a uvedení zdrojů v `docs/data-sources.md` (GTFS i realtime: CC BY 4.0).
+1. Ověřte aktuálnost licence MIT a podmínek jednotlivých zdrojů v `docs/data-sources.md`.
 2. Sjednoťte verzi v `pyproject.toml`, `web/package.json`, `web/package-lock.json`, manifestu integrace, API a Compose konfiguracích. Nastavení aplikace upravujte ve společné šabloně `home-assistant/gtfs_hub/manifest.json`; distribuované `config.json` neměňte ručně, aktualizuje je workflow až po publikování obrazů. Obnovte `uv.lock` a export `requirements.txt`, pokud se změnily závislosti.
 3. Spusťte testy, build webu, hassfest a všechny tři Docker obrazy včetně HA varianty na ARM64 a AMD64. Ověřte první import, proxy webu a persistentní data po restartu.
 4. Nahrajte odpovídající tag `vX.Y.Z` pouze pro schválené vydání.

@@ -28,7 +28,9 @@
     "idsjmk_realtime_idle_timeout_seconds": 300,
     "idsjmk_realtime_max_age_seconds": 180,
     "bratislava_enabled": false,
-    "bratislava_gtfs_interval_seconds": 86400
+    "bratislava_gtfs_interval_seconds": 86400,
+    "olomouc_enabled": false,
+    "olomouc_gtfs_interval_seconds": 86400
   },
   "schema": {
     "idsjmk_enabled": "bool",
@@ -38,7 +40,9 @@
     "idsjmk_realtime_idle_timeout_seconds": "int(0,)",
     "idsjmk_realtime_max_age_seconds": "int(30,)",
     "bratislava_enabled": "bool",
-    "bratislava_gtfs_interval_seconds": "int(3600,)"
+    "bratislava_gtfs_interval_seconds": "int(3600,)",
+    "olomouc_enabled": "bool",
+    "olomouc_gtfs_interval_seconds": "int(3600,)"
   },
-  "version": "0.2.0-dev62001"
+  "version": "0.2.0-dev63001"
 }

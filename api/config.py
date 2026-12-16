@@ -30,6 +30,13 @@ SOURCE_DEFINITIONS = {
         attribution_name="Dopravný podnik Bratislava",
         attribution_url="https://data.bratislava.sk/datasets/aba12fd2cbac4843bc7406151bc66106/about",
     ),
+    "olomouc": SourceDefinition(
+        name="Olomouc (MHD)", timezone="Europe/Prague",
+        gtfs_url="https://www.dpmo.cz/doc/dpmo-olomouc-cz.zip",
+        attribution_name="Dopravní podnik města Olomouce, a.s.",
+        attribution_url="https://www.dpmo.cz/informace-pro-cestujici/jizdni-rady/",
+        attribution_license="Podmínky DPMO",
+    ),
 }
 
 

@@ -6,4 +6,4 @@ Po spuštění propojte aplikaci s [integrací GTFS Hub CZ/SK](https://github.co
 
 Podrobný postup a nastavení najdete na kartě **Dokumentace** aplikace.
 
-Data poskytuje KORDIS JMK pod licencí [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Projekt je nezávislý a není oficiální aplikací KORDIS JMK.
+Zdroje IDS JMK, Bratislava a Olomouc mají vlastní podmínky využití dat. Podrobnosti uvádí [přehled zdrojů](https://github.com/CooLajz/gtfs-hub-cz-sk/blob/main/docs/data-sources.md).

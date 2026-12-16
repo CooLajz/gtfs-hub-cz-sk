@@ -31,6 +31,14 @@
     "bratislava_gtfs_interval_seconds": {
       "name": "MHD Bratislava — obnova jízdních řádů",
       "description": "Zadejte interval v sekundách, nejméně 3600. Výchozí hodnota je 86400 (24 hodin)."
+    },
+    "olomouc_enabled": {
+      "name": "MHD Olomouc — zapnout zdroj",
+      "description": "Zapněte stahování plánovaných odjezdů tramvají a autobusů DPMO."
+    },
+    "olomouc_gtfs_interval_seconds": {
+      "name": "MHD Olomouc — obnova jízdních řádů",
+      "description": "Zadejte interval v sekundách, nejméně 3600. Výchozí hodnota je 86400 (24 hodin)."
     }
   },
   "network": {

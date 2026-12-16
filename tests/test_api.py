@@ -1191,7 +1191,9 @@ def test_stop_headsign_applies_to_one_stop_and_direction_filter(tmp_path):
     assert not timetable.departures('B', Realtime(), now, direction='Jiný cíl')['departures']
 
 
-@pytest.mark.parametrize("enabled", [(), ("idsjmk",), ("bratislava",), ("idsjmk", "bratislava")])
+@pytest.mark.parametrize("enabled", [
+    (), ("idsjmk",), ("bratislava",), ("olomouc",), ("idsjmk", "bratislava", "olomouc"),
+])
 def test_independent_source_enablement_and_readiness(tmp_path, enabled):
     defaults = source_settings()
     configured = {key: replace(value, enabled=key in enabled) for key, value in defaults.items()}
@@ -1213,6 +1215,25 @@ def test_independent_source_enablement_and_readiness(tmp_path, enabled):
         assert client.get("/health/ready").status_code == (200 if enabled else 503)
         for source_id in enabled:
             assert client.get(f"/api/v1/sources/{source_id}/stops").status_code == 200
+
+
+def test_olomouc_is_schedule_only_with_dpmo_attribution(tmp_path, monkeypatch):
+    monkeypatch.setenv("IDSJMK_ENABLED", "false")
+    monkeypatch.setenv("OLOMOUC_ENABLED", "true")
+    monkeypatch.setenv("OLOMOUC_REALTIME_ENABLED", "true")
+    app = create_app(Settings(data_dir=tmp_path / "data", download_enabled=False))
+    app.state.sources["olomouc"].timetable.import_zip(archive(tmp_path / "feed.zip"))
+
+    with TestClient(app) as client:
+        source = next(s for s in client.get("/api/v1/sources").json()["sources"] if s["id"] == "olomouc")
+        assert source["timezone"] == "Europe/Prague"
+        assert source["realtime_enabled"] is False
+        assert source["attribution"]["name"] == "Dopravní podnik města Olomouce, a.s."
+        assert source["attribution"]["license"] == "Podmínky DPMO"
+
+        board = client.get("/api/v1/sources/olomouc/stops/P/departures?realtime=true").json()
+        assert board["realtime_enabled"] is False
+        assert "alerts" not in board
 
 
 def test_source_intervals_and_saved_data_are_independent(tmp_path, monkeypatch):

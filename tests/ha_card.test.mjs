@@ -59,6 +59,23 @@ test('handles missing, unavailable, empty and stale data', () => {
   assert.match(render({ state: '5', attributes: { ...attributes, generated_at: '2000-01-01T00:00:00Z' } }), /Data nejsou aktuální/);
   assert.match(render({ state: '5', attributes: { ...attributes, realtime_stale: true } }), /Realtime není aktuální/);
 });
+test('marks scheduled departures with header and footer hidden', () => {
+  const state = { state: '5', attributes: {
+    ...attributes,
+    realtime_enabled: false,
+    attribution: { name: 'Dopravní podnik města Olomouce, a.s.' },
+    departures: [{ scheduled_departure: '2000-01-01T00:00:00Z' }],
+  } };
+  const config = { show_header: false, show_footer: false };
+  const html = render(state, config);
+  assert.match(html, /Plánované odjezdy/);
+  assert.doesNotMatch(html, /Dopravní podnik města Olomouce/);
+  assert.match(html, /Plánovaný čas odjezdu uplynul/);
+  assert.doesNotMatch(html, /Odjel/);
+  const english = render(state, { ...config, language: 'en' });
+  assert.match(english, /Scheduled departures/);
+  assert.match(english, /The scheduled departure time has passed/);
+});
 test('escapes data and respects row limit and equipment options', () => {
   const unsafe = '<img src=x onerror=alert(1)>';
   const departure = { ...row, destination: unsafe, platform: unsafe, wheelchair_accessible: true };

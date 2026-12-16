@@ -26,7 +26,7 @@ Repozitář aplikací a HACS mají rozdílnou funkci. Přidání tohoto repozit�
 
 ## Nastavení
 
-Každý zdroj má vlastní označené volby. Pro samotnou Bratislavu vypněte **IDS JMK — zapnout zdroj** a zapněte **MHD Bratislava — zapnout zdroj**. V integraci potom vyberte zapnutou oblast.
+Každý zdroj má vlastní označené volby. Pilotní zdroj Olomouc povolíte volbou **MHD Olomouc — zapnout zdroj**. V integraci potom vyberte oblast **Olomouc (MHD)**.
 
 | Volba | Výchozí hodnota | Význam |
 | --- | --- | --- |
@@ -38,6 +38,8 @@ Každý zdroj má vlastní označené volby. Pro samotnou Bratislavu vypněte **
 | `idsjmk_realtime_max_age_seconds` | `180` | Maximální stáří realtime IDS JMK, minimum 30 s |
 | `bratislava_enabled` | `false` | Zapnutí zdroje MHD Bratislava |
 | `bratislava_gtfs_interval_seconds` | `86400` | Obnova jízdních řádů Bratislavy, minimum 3600 s |
+| `olomouc_enabled` | `false` | Zapnutí plánovaných odjezdů MHD Olomouc |
+| `olomouc_gtfs_interval_seconds` | `86400` | Obnova jízdních řádů DPMO, minimum 3600 s |
 
 Při aktualizaci dosavadní Dev aplikace přejmenujte její původní volby bez předpony na odpovídající `idsjmk_…`. Původní `gtfs_interval_seconds` byl společný; jeho hodnotu podle potřeby nastavte u obou zdrojů. Aplikace nepodporované klíče ohlásí. Uložené jízdní řády, identita a statistiky se touto změnou nepřesouvají.
 
@@ -65,4 +67,4 @@ Watchdog kontroluje běh API přes `/health/live`. Připravenost jízdních řá
 
 ## Zdroje dat
 
-Zdrojem jízdních řádů a realtime je KORDIS JMK, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Odhady zpoždění zpracovává tato neoficiální aplikace. Podrobnosti uvádí [dokumentace zdrojů](https://github.com/CooLajz/gtfs-hub-cz-sk/blob/main/docs/data-sources.md).
+Podmínky použití dat pro jednotlivé oblasti uvádí [dokumentace zdrojů](https://github.com/CooLajz/gtfs-hub-cz-sk/blob/main/docs/data-sources.md).

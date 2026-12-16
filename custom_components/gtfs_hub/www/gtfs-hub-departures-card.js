@@ -141,6 +141,7 @@ const styles = `
   .departed { opacity:.55; }
   .cancelled .destination-text, .cancelled .scheduled { text-decoration:line-through; }
   footer { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; justify-content:space-between; padding:12px 20px; border-top:1px solid var(--divider-color, #e6eae6); font-size:10px; color:var(--secondary-text-color, #657267); }
+  .board-mode { padding:6px 16px; font-size:11px; color:var(--secondary-text-color, #657267); }
   .status { display:flex; align-items:center; gap:6px; }
   .dot { height:6px; width:6px; border-radius:50%; background:var(--success-color, #4b944d); }
   .warning .dot { background:var(--warning-color, #986200); }
@@ -318,20 +319,25 @@ class GtfsHubDeparturesCard extends HTMLElement {
         const amenities = this.config.show_accessibility ?
           `${row.wheelchair_accessible === true ? icon("wheelchair-accessibility", t("departures.accessible")) : ""}${row.bikes_allowed === true ? icon("bicycle", t("departures.bikes")) : ""}` : "";
         const upcoming = !stale && isUpcoming(row, this.config.highlight_minutes, now);
+        const countdown = !realtimeEnabled && view.departed ? "—" : view.countdown;
+        const countdownHint = realtimeEnabled
+          ? (row.cancelled ? "departures.cancelled_hint" : upcoming ? "departures.upcoming_hint" : "departures.countdown_hint")
+          : (view.departed ? "departures.schedule_passed_hint" : "departures.schedule_countdown_hint");
         return `<li class="row ${dayColumn} ${delayColumn} ${lineColumn} ${index === 0 ? "first" : ""} ${view.departed ? "departed" : ""} ${row.cancelled ? "cancelled" : ""}">
           ${showLine ? `<span class="line" ${showLineNumber ? `aria-label="${escape(t("departures.line_label", { line: row.line }))}"` : !transport ? 'aria-hidden="true"' : ""}>${transport ? icon(...transport) : ""}${showLineNumber ? `<span>${escape(row.line)}</span>` : ""}</span>` : ""}
           <div class="destination-block"><span class="destination-text" title="${escape(row.destination)}">${escape(row.destination)}</span>${amenities ? `<span class="amenities">${amenities}</span>` : ""}${this.config.show_platform && row.platform ? `<span class="meta" title="${escape(t("departures.platform_label", { platform: row.platform }))}" aria-label="${escape(t("departures.platform_label", { platform: row.platform }))}">${escape(row.platform)}</span>` : ""}</div>
           <span class="day" title="${days[index] ? escape(new Date(row.scheduled_departure).toLocaleDateString(locale(language), { timeZone, day: "numeric", month: "numeric", year: "numeric" })) : ""}">${escape(days[index])}</span>
           <span class="scheduled" title="${t("departures.scheduled")}">${escape(view.scheduled)}</span>
           ${showDelay ? `<span class="delay" ${view.delay && !row.cancelled ? `title="${t("departures.delay_hint")}"` : 'aria-hidden="true"'}>${view.delay && !row.cancelled ? escape(view.delay.replace(" min", "")) : ""}</span>` : ""}
-          <span class="countdown ${view.unit ? "" : "word"} ${/^\d{4,}$/.test(view.countdown) ? "long-number" : ""} ${upcoming ? "upcoming" : ""}" title="${t(row.cancelled ? "departures.cancelled_hint" : upcoming ? "departures.upcoming_hint" : "departures.countdown_hint")}">${escape(view.countdown)}</span>
+          <span class="countdown ${view.unit ? "" : "word"} ${/^\d{4,}$/.test(countdown) ? "long-number" : ""} ${upcoming ? "upcoming" : ""}" title="${t(countdownHint)}">${escape(countdown)}</span>
         </li>`;
       }).join("")}</ol>`;
     }
     return `<ha-card class="${this.config.layout}${this.config.show_header && !detail ? "" : " no-header"}">
       ${this.config.show_header && !detail ? `<header><div class="badge">${icon("bus-clock", t("departures.badge"))}</div><div class="heading"><div class="eyebrow">${t("departures.heading")}</div><h2>${escape(title)}</h2></div></header>` : ""}
+      ${!realtimeEnabled ? `<div class="board-mode">${t("departures.schedule_only")}</div>` : ""}
       ${body}
-      ${this.config.show_footer ? `<footer><span class="status ${stale || unavailable ? "warning" : ""}"><span class="dot"></span>${t(unavailable ? "departures.offline" : old ? "departures.old" : stale ? "departures.realtime_old" : !realtimeEnabled ? "departures.schedule_only" : "departures.updated")}</span><span>${escape(t("departures.updated_at", { time: time(attributes.generated_at, timeZone, language) }))}</span></footer>` : ""}
+      ${this.config.show_footer ? `<footer><span class="status ${stale || unavailable ? "warning" : ""}"><span class="dot"></span>${t(unavailable ? "departures.offline" : old ? "departures.old" : stale ? "departures.realtime_old" : "departures.updated")}</span><span>${escape(t("departures.updated_at", { time: time(attributes.generated_at, timeZone, language) }))}</span></footer>` : ""}
     </ha-card>`;
   }
 }
