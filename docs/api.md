@@ -14,7 +14,7 @@
 - [Upozornění a výluky](#upozornění-a-výluky)
 - [Veřejné statistiky provozu](#veřejné-statistiky-provozu)
 
-Seznam oblastí získáte přes `GET /api/v1/sources`. U každé oblasti API vrací identifikátor, název, časové pásmo, připravenost, dostupnost realtime a údaje pro uvedení původu dat. V příkladech můžete `idsjmk` zaměnit za `bratislava`, pokud je tento zdroj zapnutý. Například `GET /api/v1/sources/bratislava/stops?query=hlavna` vyhledá bratislavské zastávky.
+Seznam oblastí získáte přes `GET /api/v1/sources`. U každé oblasti API vrací identifikátor, název, časové pásmo, připravenost, dostupnost realtime a údaje pro uvedení původu dat. V příkladech můžete `idsjmk` zaměnit za `bratislava` nebo `olomouc`, pokud je daný zdroj zapnutý. Například `GET /api/v1/sources/olomouc/stops?query=hlavni%20nadrazi` vyhledá stanoviště olomouckého hlavního nádraží.
 
 Časy jsou ISO 8601 s posunem časového pásma vybraného zdroje. ID zastávky, linky nebo spoje platí v rámci oblasti. Identifikátory jsou řetězce; nikdy je nepřevádějte na čísla. Chyby mají HTTP stav a JSON `detail`. Při prvním importu vrací datové endpointy 503, ne prázdný jízdní řád.
 

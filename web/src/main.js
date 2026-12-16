@@ -243,7 +243,7 @@ async function refresh() {
     renderBoard();
     notice(
       data.realtime_enabled === false
-        ? "Plánované odjezdy · u spoje můžete zobrazit trasu zastávek."
+        ? "U spoje můžete zobrazit trasu zastávek."
         : data.realtime_stale
         ? "Realtime údaje nejsou čerstvé. Odjezdy jsou podle jízdního řádu."
         : "Živá tabule · obnova každých 30 sekund. Kliknutím na linku, směr nebo stanoviště nastavíte filtr, tlačítkem „Trasa“ nebo „Poloha“ otevřete mapu.",
@@ -275,7 +275,7 @@ function renderBoard() {
   $("empty").hidden = board.departures.length > 0;
   $("empty").textContent =
     "Pro tento výběr nejsou v příštích 24 hodinách žádné odjezdy.";
-  $("subtitle").textContent = "Nejbližší odjezdy";
+  $("subtitle").textContent = board.realtime_enabled === false ? "Plánované odjezdy" : "Nejbližší odjezdy";
   $("updated").textContent = `Aktualizováno ${timeText(board.generated_at)}`;
   const rows = [...(board.previous_departures || []), ...board.departures];
   $("estimate-note").hidden = !rows.length || board.realtime_enabled === false;

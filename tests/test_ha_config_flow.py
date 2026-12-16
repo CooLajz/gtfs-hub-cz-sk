@@ -361,7 +361,7 @@ def test_source_selection_routes_status_and_boards(source_id):
     asyncio.run(run())
 
 
-def test_platform_search_distinguishes_bratislava_stops():
+def test_platform_search_distinguishes_stops_with_identical_names():
     async def run():
         flow = BoardSubentryFlow()
         flow.context = {"source": "user"}
@@ -370,10 +370,15 @@ def test_platform_search_distinguishes_bratislava_stops():
             {'id': '1', 'name': 'Trnavské mýto', 'platform': 'A'},
             {'id': '2', 'name': 'Trnavské mýto', 'platform': 'B'},
             {'id': '3', 'name': 'Nádraží', 'platform': ''},
+            {'id': '4', 'name': 'Hlavní nádraží', 'platform': ''},
+            {'id': '5', 'name': 'Hlavní nádraží', 'platform': ''},
         ]}
-        form = await flow.async_step_search({'query': 'Trnavske'})
+        form = await flow.async_step_search({'query': 'nádraží'})
         assert form['step_id'] == 'stop'
-        assert flow.stops == {'1': 'Trnavské mýto · A', '2': 'Trnavské mýto · B', '3': 'Nádraží'}
+        assert flow.stops == {
+            '1': 'Trnavské mýto · A', '2': 'Trnavské mýto · B', '3': 'Nádraží',
+            '4': 'Hlavní nádraží · 4', '5': 'Hlavní nádraží · 5',
+        }
     asyncio.run(run())
 
 

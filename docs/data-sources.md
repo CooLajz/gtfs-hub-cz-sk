@@ -33,3 +33,17 @@ Licence MIT v kořeni projektu platí pro vlastní kód a dokumentaci, nikoli pr
 > Data: Dopravný podnik Bratislava, a. s., CC BY 4.0. Zpracování: GTFS Hub CZ/SK.
 
 Zdroj `bratislava` poskytuje plánované odjezdy tramvají, trolejbusů a autobusů MHD v pásmu `Europe/Bratislava`. Zahrnuje nástupiště tak, jak je poskytuje GTFS. Regionální autobusy a železniční doprava mají samostatné zdroje.
+
+## Olomouc (MHD)
+
+- [Jízdní řády GTFS na webu DPMO](https://www.dpmo.cz/informace-pro-cestujici/jizdni-rady/jizdni-rady-gtfs/)
+- [Oficiální GTFS ZIP](https://www.dpmo.cz/doc/dpmo-olomouc-cz.zip)
+- [Podmínky DPMO pro využití jízdních řádů (PDF)](https://www.dpmo.cz/doc/dpmo-podminky-vyuzivani-dat-jizdnich-radu.pdf)
+
+Pilotní zdroj `olomouc` poskytuje plánované odjezdy tramvají a autobusů DPMO v pásmu `Europe/Prague`. Ve vlastních aplikacích označte tabuli jako **Plánované odjezdy** a uveďte poskytovatele.
+
+> Zdroj dopravních dat: Dopravní podnik města Olomouce, a.s. – www.dpmo.cz
+
+Podmínky DPMO umožňují zpracování a zobrazování jízdních řádů i v komerčních službách. Každá instance parseru stahuje GTFS přímo od DPMO, ve výchozím nastavení jednou za 24 hodin po zapnutí zdroje. Původní ZIP je mimo distribuci GTFS Hubu.
+
+Souřadnice zastávek odpovídají údajům ve zdrojovém GTFS. Při výběru zastávky u Horky ověřte název, stanoviště a směr odjezdu.

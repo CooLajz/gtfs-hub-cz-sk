@@ -1,6 +1,7 @@
 """Server -> stop search -> stop/platform -> direction and line."""
 
 import hashlib
+from collections import Counter
 from urllib.parse import quote
 
 import voluptuous as vol
@@ -128,6 +129,11 @@ class BoardSubentryFlow(config_entries.ConfigSubentryFlow):
                     )
                     for stop in result.get("stops", [])
                 }
+                label_counts = Counter(self.stops.values())
+                self.stops = {
+                    stop_id: f"{label} · {stop_id}" if label_counts[label] > 1 else label
+                    for stop_id, label in self.stops.items()
+                }
                 if self.stops:
                     return await self.async_step_stop()
                 errors["base"] = "no_stops"
@@ -146,6 +152,7 @@ class BoardSubentryFlow(config_entries.ConfigSubentryFlow):
                 name = self.details["name"]
                 if self.details.get("platform"):
                     name += f" · {self.details['platform']}"
+                name = self.stops.get(stop_id, name)
                 self.settings.update(stop_id=stop_id, stop_name=name)
                 return await self.async_step_board()
             except APIError:

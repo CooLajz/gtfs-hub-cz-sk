@@ -9,13 +9,19 @@ from pathlib import Path
 PARSER_UID = 10001
 PARSER_GID = 10001
 
-BOOLEANS = {'idsjmk_enabled': True, 'idsjmk_realtime_enabled': False, 'bratislava_enabled': False}
+BOOLEANS = {
+    "idsjmk_enabled": True,
+    "idsjmk_realtime_enabled": False,
+    "bratislava_enabled": False,
+    "olomouc_enabled": False,
+}
 INTERVALS = {
     "idsjmk_gtfs_interval_seconds": (86400, 3600),
     "idsjmk_realtime_interval_seconds": (60, 15),
     "idsjmk_realtime_idle_timeout_seconds": (300, 0),
     "idsjmk_realtime_max_age_seconds": (180, 30),
     "bratislava_gtfs_interval_seconds": (86400, 3600),
+    "olomouc_gtfs_interval_seconds": (86400, 3600),
 }
 
 
@@ -27,7 +33,7 @@ def options_environment(options):
         raise ValueError(
             "Nepodporované volby: "
             + ", ".join(sorted(unknown))
-            + ". Použijte nastavení s předponou idsjmk_ nebo bratislava_."
+            + ". Použijte nastavení s předponou idsjmk_, bratislava_ nebo olomouc_."
         )
     environment = {}
     for key, default in BOOLEANS.items():
