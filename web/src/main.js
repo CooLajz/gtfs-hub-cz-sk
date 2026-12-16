@@ -318,7 +318,8 @@ function renderBoard() {
     dest.append(pastLabel);
     dest.append(vehicleFeatures(d));
     const platform = cell("", "platform-col");
-    filterLink(platform, "platform", d.platform ? d.stop_id : null, d.platform || "—", key);
+    const platformLabel = d.platform || selected.platforms.find((p) => p.id === d.stop_id)?.label;
+    filterLink(platform, "platform", platformLabel ? d.stop_id : null, platformLabel || "—", key);
     const time = cell("");
     const strong = document.createElement("span");
     strong.className = "time";
