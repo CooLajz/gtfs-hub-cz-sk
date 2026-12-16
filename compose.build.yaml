@@ -1,6 +1,8 @@
-# Použijte spolu s compose.web.yaml pro lokální sestavení před prvním releasem.
+# Přidejte k compose.web.yaml nebo compose.proxy.yaml pro místní sestavení z Dockerfile.
 services:
   api:
     build: .
+    pull_policy: build
   web:
     build: ./web
+    pull_policy: build

@@ -2,6 +2,7 @@
 services:
   api:
     image: ghcr.io/coolajz/gtfs-hub-api:${IMAGE_TAG:-0.2.0}
+    pull_policy: always
     restart: unless-stopped
     environment:
       DATA_DIR: /data
@@ -21,6 +22,7 @@ services:
     cap_drop: [ALL]
   web:
     image: ghcr.io/coolajz/gtfs-hub-web:${IMAGE_TAG:-0.2.0}
+    pull_policy: always
     restart: unless-stopped
     depends_on: [api]
     networks:

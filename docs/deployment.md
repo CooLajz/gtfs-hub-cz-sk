@@ -53,15 +53,13 @@ Po každém pushi do pracovní větve `develop` workflow **Kontroly** spustí te
 
 Tag `dev` označuje poslední publikovanou vývojovou verzi. Každý obraz dostane také tag `dev-<celý SHA commitu>` pro nasazení konkrétní revize. Nový push ruší starší probíhající běh kontrol pro stejnou větev; při rychlém sledu pushů se tedy publikuje nejnovější úspěšně dokončený běh. Publikování vývojových obrazů nemění stabilní tag `latest` ani vydané verze. Pull requesty a ostatní větve se pouze testují.
 
-Pro testování za reverse proxy ponechte v Portaineru repozitář, větev `refs/heads/main` a cestu `compose.proxy.yaml`. V **Environment variables** nastavte `IMAGE_TAG=dev`. Poté:
+Pro testování za reverse proxy ponechte v Portaineru repozitář, větev `refs/heads/main` a cestu `compose.proxy.yaml`. V **Environment variables** nastavte `IMAGE_TAG=dev`. Při zapnutém GitOps pollingu Portainer zachytí distribuční commit, který workflow zapisuje do `main` po úspěšném publikování vývojových obrazů. Compose díky `pull_policy: always` při aktualizaci stacku stáhne aktuální obraz pro zvolený tag. Stejné nastavení stažení používají i ostatní instalační Compose konfigurace.
 
-1. Vyčkejte, až na GitHubu úspěšně skončí celý workflow **Kontroly**, včetně publikování API i webu.
-2. V Portaineru použijte **Pull and redeploy** a zapněte **Re-pull image** (podle verze **Re-pull image and redeploy**), aby se stáhl nový obsah tagu `dev`.
-3. Po aktualizaci ověřte, že oba kontejnery hlásí stav `healthy`.
+Pro okamžitou aktualizaci po dokončení workflow **Kontroly** použijte **Pull and redeploy**. Po aktualizaci ověřte, že oba kontejnery hlásí stav `healthy`. [Ruční aktualizace v Portaineru](https://docs.portainer.io/user/docker/stacks/edit#pull-and-redeploy)
 
 Obrazy se publikují samostatně. Pokud některé publikování selže nebo je běh přerušen, nenasazujte jej; vyčkejte na úspěšné dokončení všech obrazů. Pro návrat ke konkrétnímu úspěšnému běhu nastavte `IMAGE_TAG=dev-<celý SHA commitu>`, případně pro návrat ke stabilní verzi použijte její číselný tag. Datový svazek při aktualizaci zachovejte.
 
-Samotná kontrola změn Gitu v Portaineru nezaručuje nasazení nového obrazu: může proběhnout ještě před dokončením sestavení a později už nenajít nový commit. Automatizace nasazení proto musí navazovat až na úspěšné publikování obou obrazů. Tento workflow automatizuje publikování, nikoli aktualizaci běžícího serveru. Podrobnosti k ruční aktualizaci popisuje [dokumentace Portaineru](https://docs.portainer.io/user/docker/stacks/edit).
+Sledujte distribuční větev `main`, aby kontrola Gitu navazovala na publikování obrazů. Samotné přepsání tagu v registru Portainer při GitOps pollingu nezachytí. [Automatické aktualizace Portaineru](https://docs.portainer.io/faqs/troubleshooting/stacks-deployments-and-updates/how-do-automatic-updates-for-stacks-applications-work)
 
 ### Nastavení API
 

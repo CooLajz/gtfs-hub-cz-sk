@@ -1,6 +1,7 @@
 services:
   api:
     image: ghcr.io/coolajz/gtfs-hub-api:${IMAGE_TAG:-0.2.0}
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "${BIND_IP:-127.0.0.1}:${API_PORT:-8080}:8080"
@@ -22,6 +23,7 @@ services:
     cap_drop: [ALL]
   web:
     image: ghcr.io/coolajz/gtfs-hub-web:${IMAGE_TAG:-0.2.0}
+    pull_policy: always
     restart: unless-stopped
     depends_on: [api]
     ports:
