@@ -1,6 +1,6 @@
 services:
   api:
-    image: ghcr.io/coolajz/gtfs-hub-api:${IMAGE_TAG:-0.2.0}
+    image: ghcr.io/coolajz/gtfs-hub-api:${IMAGE_TAG:-0.3.0}
     pull_policy: always
     restart: unless-stopped
     ports:
@@ -22,7 +22,7 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
   web:
-    image: ghcr.io/coolajz/gtfs-hub-web:${IMAGE_TAG:-0.2.0}
+    image: ghcr.io/coolajz/gtfs-hub-web:${IMAGE_TAG:-0.3.0}
     pull_policy: always
     restart: unless-stopped
     depends_on: [api]

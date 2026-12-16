@@ -13,9 +13,9 @@ Již vydané tagy nepřepisujte. Při aktualizaci v Portaineru změňte tag obra
 
 Tag spouští také znovu všechny kontroly z CI. Pro každý nový release ověřte jejich konkrétní běh; úspěch starší verze nezaručuje funkčnost aktuálního vydání.
 
-## První vydání aplikace HA
+## Vydání aplikace HA
 
-Aplikace používá předem sestavený obraz; Supervisor ji nesestavuje ze zdrojů. První vydání aplikace pod názvem GTFS Hub CZ/SK je plánované na `0.2.0` a jeho sestavení spustí tag `v0.2.0`. Instalační manifest musí odkazovat na existující veřejný číselný tag obrazu. Při dalších vydáních sjednoťte zdrojové verze na nové nepoužité číslo a aktualizujte changelog aplikace. Distribuovaný manifest stabilní aplikace zůstává na poslední sestavené verzi, dokud není hotové vydávací workflow. Již vydané tagy nepřepisujte.
+Aplikace používá předem sestavený obraz, který Supervisor stáhne z registru podle verze v instalačním manifestu. Při vydání sjednoťte zdrojové verze na nové nepoužité číslo a aktualizujte changelog aplikace. Distribuovaný manifest odkazuje na poslední sestavenou verzi. Vydávací workflow jej aktualizuje po publikování obrazů a přípravě příloh releasu.
 
 ## Pracovní a distribuční větev
 
