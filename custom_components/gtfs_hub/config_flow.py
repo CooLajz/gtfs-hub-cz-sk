@@ -193,7 +193,7 @@ class BoardSubentryFlow(config_entries.ConfigSubentryFlow):
                 )
         platforms = {
             ALL_VALUES: "Všechna stanoviště",
-            **{s["id"]: s["platform"] or s["id"] for s in self.details["platforms"]},
+            **{s["id"]: s["platform"] or s.get("label") or s["id"] for s in self.details["platforms"]},
         }
         return self.async_show_form(
             step_id="board",

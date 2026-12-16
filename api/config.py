@@ -14,6 +14,7 @@ class SourceDefinition:
     realtime_url: str = ""
     data_path: str | None = None
     attribution_license: str = "CC BY 4.0"
+    group_by_stop_code: bool = False
 
 
 SOURCE_DEFINITIONS = {
@@ -29,6 +30,7 @@ SOURCE_DEFINITIONS = {
         gtfs_url="https://www.arcgis.com/sharing/rest/content/items/aba12fd2cbac4843bc7406151bc66106/data",
         attribution_name="Dopravný podnik Bratislava",
         attribution_url="https://data.bratislava.sk/datasets/aba12fd2cbac4843bc7406151bc66106/about",
+        group_by_stop_code=True,
     ),
     "olomouc": SourceDefinition(
         name="Olomouc (MHD)", timezone="Europe/Prague",
@@ -36,6 +38,7 @@ SOURCE_DEFINITIONS = {
         attribution_name="Dopravní podnik města Olomouce, a.s.",
         attribution_url="https://www.dpmo.cz/informace-pro-cestujici/jizdni-rady/",
         attribution_license="Podmínky DPMO",
+        group_by_stop_code=True,
     ),
 }
 
