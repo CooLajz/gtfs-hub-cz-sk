@@ -1,3 +1,9 @@
+# 0.3.0
+
+- Přibyly plánované odjezdy tramvají a autobusů MHD Olomouc z dat Dopravního podniku města Olomouce. Zdroj povolíte v konfiguraci aplikace.
+- Vyhledávání v Bratislavě a Olomouci seskupuje stanoviště téže zastávky. V detailu můžete vybrat konkrétní stanoviště a odjezdová karta zobrazuje dostupný popisek stanoviště.
+- U karet Home Assistantu můžete zvolit češtinu nebo angličtinu pro každou kartu zvlášť. Integrace a aplikace mají aktualizované ikony a loga.
+
 # 0.2.0
 
 - Po obnovení zálohy v Home Assistant OS aplikace obnoví oprávnění databází obou zdrojů.

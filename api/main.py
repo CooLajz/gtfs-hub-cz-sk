@@ -26,7 +26,7 @@ from .vehicle_map import catalogue, map_stops, map_vehicles
 LOG = logging.getLogger("gtfs_hub")
 
 
-API_VERSION = "0.2.0"
+API_VERSION = "0.3.0"
 API_PREFIX = "/api/v1"
 SOURCE_PREFIX = f"{API_PREFIX}/sources"
 

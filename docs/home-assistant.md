@@ -36,7 +36,7 @@ První import může chvíli trvat. Vyčkejte na jeho dokončení v protokolu pa
 
 ### Přes HACS
 
-Před prvním vydáním GTFS Hub CZ/SK použijte ruční instalaci z aktuální větve `main`. Historická vydání 0.1.x obsahují původní integraci. Následující postup přes HACS je určen pro vydání 0.2.0 a novější.
+Následující postup přes HACS je určen pro vydání 0.2.0 a novější. Historická vydání 0.1.x obsahují původní integraci IDS JMK.
 
 1. V HACS otevřete nabídku **⋮ → Vlastní repozitáře**.
 2. Vložte `https://github.com/CooLajz/gtfs-hub-cz-sk` a vyberte typ **Integration** (Integrace).

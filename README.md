@@ -50,7 +50,7 @@ API vrací JSON pro odjezdové tabule, polohy, upozornění a statistiky. Web i 
 
 **[Otevřít vývojářský průvodce →](docs/development.md)**
 
-Pod názvem GTFS Hub CZ/SK se připravuje vydání **0.2.0**. Pro ověření změn použijte vývojovou variantu nebo [lokální sestavení](docs/deployment.md#docker-a-portainer). Obrazy API, webu a parseru pro HA se sestavují pro Linux AMD64 a ARM64.
+Instalační soubory najdete ve [vydáních projektu](https://github.com/CooLajz/gtfs-hub-cz-sk/releases). Pro ověření změn použijte vývojovou variantu nebo [lokální sestavení](docs/deployment.md#docker-a-portainer). Obrazy API, webu a parseru pro HA se sestavují pro Linux AMD64 a ARM64.
 
 ## Jak spolu součásti fungují
 
