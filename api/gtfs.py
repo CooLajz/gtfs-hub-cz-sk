@@ -11,9 +11,11 @@ import sqlite3
 import unicodedata
 import uuid
 import zipfile
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from .alerts import select_alerts
@@ -21,6 +23,7 @@ from .transport import transport_mode
 
 TZ = ZoneInfo("Europe/Prague")
 SCHEMA_VERSION = 3
+STOP_GROUP_PREFIX = "hub-station-"
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
@@ -64,8 +67,9 @@ CREATE TABLE exceptions (service_id TEXT, day TEXT, type INTEGER, PRIMARY KEY(se
 
 
 class Timetable:
-    def __init__(self, directory, tz=TZ):
+    def __init__(self, directory, tz=TZ, *, group_by_stop_code=False):
         self.tz = tz
+        self.group_by_stop_code = group_by_stop_code
         self._needs_reimport = False
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -103,10 +107,41 @@ class Timetable:
         with self.connect() as db:
             return {r["key"]: json.loads(r["value"]) for r in db.execute("SELECT * FROM meta")}
 
+    def download_identity(self):
+        meta = self.metadata()
+        if meta.get("group_by_stop_code", False) == self.group_by_stop_code:
+            return meta.get("sha256")
+        return None
+
+    @staticmethod
+    def group_stops(db, stops):
+        # These sources use one stop_code for all platforms of a stop, unlike GTFS in general.
+        groups = defaultdict(list)
+        for stop in stops:
+            if code := (stop.get("stop_code") or "").strip():
+                groups[code].append(stop)
+
+        for code, members in groups.items():
+            if len(members) < 2 or any(
+                stop.get("parent_station") or int(stop.get("location_type") or 0) != 0 for stop in members
+            ):
+                continue
+            group_id = STOP_GROUP_PREFIX + quote(code, safe="")
+            names = Counter(stop["stop_name"].strip() for stop in members)
+            name = min(names, key=lambda n: (-names[n], -len(n), n))
+            lat = sum(float(stop["stop_lat"]) for stop in members) / len(members)
+            lon = sum(float(stop["stop_lon"]) for stop in members) / len(members)
+            inserted = db.execute(
+                "INSERT OR IGNORE INTO stops VALUES (?,?,?,?,?,?,?,?,?)",
+                (group_id, name, folded(name), lat, lon, "", "", 1, group_id),
+            )
+            if inserted.rowcount:
+                db.executemany("UPDATE stops SET parent=? WHERE id=?",
+                               ((group_id, stop["stop_id"]) for stop in members))
+
     def import_zip(self, archive):
         digest = hashlib.sha256(Path(archive).read_bytes()).hexdigest()
-        meta = self.metadata()
-        if meta.get("sha256") == digest and meta.get("schema_version") == SCHEMA_VERSION:
+        if self.download_identity() == digest:
             return False
         stage = self.directory / f"schedule-{uuid.uuid4().hex}.tmp"
         try:
@@ -220,6 +255,8 @@ class Timetable:
                 ):
                     if db.execute(sql).fetchone():
                         raise ValueError("Nekonzistentní odkazy v GTFS")
+                if self.group_by_stop_code:
+                    self.group_stops(db, rows("stops.txt"))
                 dates = db.execute(
                     "SELECT MIN(d),MAX(d) FROM (SELECT start d FROM calendar "
                     "UNION ALL SELECT end FROM calendar UNION ALL SELECT day FROM exceptions)"
@@ -233,6 +270,8 @@ class Timetable:
                     "valid_to": dates[1],
                     "max_time": db.execute("SELECT MAX(departure) FROM times").fetchone()[0],
                 }
+                if self.group_by_stop_code:
+                    meta["group_by_stop_code"] = True
                 db.executemany("INSERT INTO meta VALUES (?,?)", ((k, json.dumps(v)) for k, v in meta.items()))
                 db.commit()
             os.replace(stage, self.path)
@@ -284,6 +323,36 @@ class Timetable:
         with self.connect() as db:
             self.stop(db, stop_id)
 
+    @staticmethod
+    def add_platform_labels(db, stop_id, platforms):
+        if all(platform["platform"] for platform in platforms):
+            return
+        patterns = defaultdict(list)
+        for row in db.execute(
+            """SELECT st.stop_id, r.line,
+                      COALESCE(NULLIF(st.stop_headsign,''),t.headsign) AS destination
+               FROM stops s JOIN times st ON st.stop_id=s.id
+               JOIN trips t ON t.id=st.trip_id JOIN routes r ON r.id=t.route_id
+               WHERE s.parent=? AND s.platform='' AND st.pickup<>1
+                 AND EXISTS (SELECT 1 FROM times later WHERE later.trip_id=st.trip_id AND later.seq>st.seq)
+               GROUP BY st.stop_id, r.line, destination
+               ORDER BY COUNT(*) DESC, r.line, destination""",
+            (stop_id,),
+        ):
+            if row["line"] and row["destination"]:
+                patterns[row["stop_id"]].append((row["line"], row["destination"]))
+
+        counts = Counter(pattern for choices in patterns.values() for pattern in choices)
+        for platform in platforms:
+            choices = patterns.get(platform["id"], [])
+            if choices:
+                examples = sorted(choices, key=counts.__getitem__)[:2]
+                platform["label"] = " · ".join(f"{line} → {destination}" for line, destination in examples)
+        labels = Counter(platform.get("label") for platform in platforms)
+        for platform in platforms:
+            if (label := platform.get("label")) and labels[label] > 1:
+                platform["label"] = f"{label} · {platform['id']}"
+
     def detail(self, stop_id):
         with self.connect() as db:
             stop = self.stop(db, stop_id)
@@ -293,6 +362,8 @@ class Timetable:
                     "SELECT id,name,platform FROM stops WHERE parent=? ORDER BY platform,id", (stop_id,)
                 )
             ]
+            if self.group_by_stop_code and stop_id.startswith(STOP_GROUP_PREFIX):
+                self.add_platform_labels(db, stop_id, stop["platforms"])
             ids = self.stop_ids(db, stop_id)
             marks = ",".join("?" for _ in ids)
             stop["directions"] = [

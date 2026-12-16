@@ -31,8 +31,8 @@ API_PREFIX = "/api/v1"
 SOURCE_PREFIX = f"{API_PREFIX}/sources"
 
 
-def source_routes(settings, tz, prefix, data_dir, download_enabled):
-    timetable = Timetable(data_dir, tz)
+def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_stop_code=False):
+    timetable = Timetable(data_dir, tz, group_by_stop_code=group_by_stop_code)
     realtime = Realtime(settings.realtime_max_age)
     schedule_only = Realtime(settings.realtime_max_age)
     demand = RealtimeDemand(
@@ -96,7 +96,7 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled):
 
     async def static_loop(client):
         while True:
-            delay = downloader.remaining("gtfs", settings.gtfs_url, timetable.metadata().get("sha256"))
+            delay = downloader.remaining("gtfs", settings.gtfs_url, timetable.download_identity())
             if delay > 0:
                 await asyncio.sleep(delay)
             try:
@@ -106,7 +106,7 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled):
                     settings.gtfs_url,
                     timetable.directory / "gtfs-download.tmp",
                     100 * 1024 * 1024,
-                    lambda: timetable.metadata().get("sha256"),
+                    timetable.download_identity,
                     accept_static,
                     interval=settings.gtfs_interval,
                 )
@@ -116,7 +116,7 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled):
                 LOG.warning("Import GTFS selhal: %s", type(exc).__name__)
             # The persistent source deadline also survives application restarts.
             await asyncio.sleep(max(1, downloader.remaining(
-                "gtfs", settings.gtfs_url, timetable.metadata().get("sha256")
+                "gtfs", settings.gtfs_url, timetable.download_identity()
             )))
 
     async def realtime_loop(client):
@@ -431,6 +431,7 @@ def create_app(settings=None):
             config, ZoneInfo(definition.timezone), f"{SOURCE_PREFIX}/{source_id}",
             settings.data_dir / (definition.data_path or f"sources/{source_id}"),
             settings.download_enabled,
+            group_by_stop_code=definition.group_by_stop_code,
         )
         runtimes[source_id] = runtime
         lifespans[source_id] = source_lifespan

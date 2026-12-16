@@ -18,7 +18,7 @@ JMK_API = "/api/v1/sources/idsjmk"
 
 def archive(
     path, invalid=False, *, timezone="Europe/Prague", stop_name="Nádraží", frequencies=None,
-    stop_headsign="",
+    stop_headsign="", shared_stop_code_platforms=None,
 ):
     files = {
         "agency.txt": [["agency_timezone"], [timezone]],
@@ -79,6 +79,18 @@ def archive(
         ],
         "calendar_dates.txt": [["service_id", "date", "exception_type"], ["daily", "20261012", 2]],
     }
+    if shared_stop_code_platforms is not None:
+        first, second = shared_stop_code_platforms
+        files["stops.txt"][0].append("stop_code")
+        files["stops.txt"][1:] = [
+            ["P", "Původní uzel", 49, 16, "", 1, "", "20"],
+            ["D", "Původní uzel", 49, 16, "P", 0, "X", "20"],
+            ["A", stop_name, 49, 16, "", 0, first, "93"],
+            ["B", stop_name, 49.001, 16, "", 0, second, "93"],
+            ["C", "Konečná", 49.02, 16.02, "", 0, "", "5"],
+        ]
+        files["stop_times.txt"].pop(2)
+        files["stop_times.txt"][3][3] = "B"
     if stop_headsign:
         files["stop_times.txt"][0].append("stop_headsign")
         for row in files["stop_times.txt"][1:]:
@@ -127,6 +139,52 @@ def test_failed_import_preserves_old_snapshot(timetable, tmp_path):
 
 def test_same_archive_does_not_replace_snapshot(timetable, tmp_path):
     assert not timetable.import_zip(tmp_path / "gtfs.zip")
+
+
+@pytest.mark.parametrize("source_id,timezone,codes,grouped", [
+    ("bratislava", "Europe/Bratislava", ("A", "B"), True),
+    ("olomouc", "Europe/Prague", ("", ""), True),
+    ("idsjmk", "Europe/Prague", ("", ""), False),
+])
+def test_source_stop_code_groups_and_direct_platforms(tmp_path, source_id, timezone, codes, grouped):
+    configured = {key: replace(value, enabled=key == source_id) for key, value in source_settings().items()}
+    settings = Settings(data_dir=tmp_path / "data", download_enabled=False, sources=configured)
+    runtime = create_app(settings).state.sources[source_id]
+    original = Timetable(runtime.timetable.directory, runtime.timetable.tz)
+    feed = archive(tmp_path / "feed.zip", timezone=timezone, stop_headsign="Centrum",
+                   shared_stop_code_platforms=codes)
+    assert original.import_zip(feed)
+    original_identity = original.download_identity()
+
+    app = create_app(settings)
+    timetable = app.state.sources[source_id].timetable
+    assert timetable.ready
+    assert {s["id"] for s in timetable.search("nadrazi")} == {"A", "B"}
+    assert timetable.download_identity() == (None if grouped else original_identity)
+    assert timetable.import_zip(feed) == grouped
+    assert timetable.download_identity() == original_identity
+    assert not timetable.import_zip(feed)
+
+    prefix = f"/api/v1/sources/{source_id}/stops"
+    with TestClient(app) as client:
+        hits = client.get(prefix, params={"query": "nadrazi"}).json()["stops"]
+        assert client.get(f"{prefix}/P").json()["platforms"] == [{"id": "D", "name": "Původní uzel",
+                                                                 "platform": "X"}]
+        assert client.get(f"{prefix}/C").json()["platforms"] == []
+        assert client.get(f"{prefix}/A").json()["id"] == "A"
+        if not grouped:
+            assert {hit["id"] for hit in hits} == {"A", "B"}
+            return
+        group, = hits
+        assert group["platforms"] == 2
+        detail = client.get(f"{prefix}/{group['id']}").json()
+        assert [p["id"] for p in detail["platforms"]] == ["A", "B"]
+        assert [p["platform"] for p in detail["platforms"]] == list(codes)
+        if source_id == "olomouc":
+            assert [p["label"] for p in detail["platforms"]] == ["501 → Centrum", "501 → Konečná"]
+        assert [row["stop_id"] for row in board(timetable, group["id"])] == ["A", "B"]
+        assert [row["stop_id"] for row in board(timetable, "A")] == ["A"]
+        assert [row["stop_id"] for row in board(timetable, group["id"], direction="Konečná")] == ["B"]
 
 
 def test_schedule_no_fake_zero_delay(timetable):

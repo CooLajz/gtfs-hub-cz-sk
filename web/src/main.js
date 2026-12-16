@@ -186,7 +186,7 @@ async function selectStop(id, params = new URLSearchParams()) {
     filterOptions("line", stop.lines, "Všechny linky");
     filterOptions(
       "platform",
-      stop.platforms.map((p) => ({ value: p.id, label: p.platform || p.id })),
+      stop.platforms.map((p) => ({ value: p.id, label: p.platform || p.label || p.id })),
       "Všechna stanoviště",
     );
     for (const name of ["direction", "line", "platform"])
