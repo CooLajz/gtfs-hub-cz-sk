@@ -60,17 +60,9 @@ def map_vehicles(timetable, realtime, selections, enabled, now=None):
         return result
     selected = {(s.route_id, s.direction) for s in selections}
     seen = set()
-    with timetable.connect() as db:
+    with timetable.snapshots() as snapshots:
         services = {}
         for trip_id, start_date in realtime.snapshot.vehicles:
-            trip = db.execute(
-                "SELECT t.*,r.line,r.type FROM trips t JOIN routes r ON r.id=t.route_id WHERE t.id=?",
-                (trip_id,),
-            ).fetchone()
-            if not trip or not (
-                (trip["route_id"], "*") in selected or (trip["route_id"], trip["direction"]) in selected
-            ):
-                continue
             try:
                 days = (
                     [datetime.strptime(start_date, "%Y%m%d").date()]
@@ -79,12 +71,22 @@ def map_vehicles(timetable, realtime, selections, enabled, now=None):
                 )
             except ValueError:
                 continue
-            stops = timetable.trip_stops(db, trip_id)
             for day in days:
+                snapshot = timetable.snapshot_for_day(snapshots, day)
+                db = snapshot.db
+                trip = db.execute(
+                    "SELECT t.*,r.line,r.type FROM trips t JOIN routes r ON r.id=t.route_id WHERE t.id=?",
+                    (trip_id,),
+                ).fetchone()
+                if not trip or not (
+                    (trip["route_id"], "*") in selected or (trip["route_id"], trip["direction"]) in selected
+                ):
+                    continue
                 if day not in services:
-                    services[day] = timetable.active_services(db, day)
+                    services[day] = timetable.active_services(snapshot, day)
                 if trip["service_id"] not in services[day]:
                     continue
+                stops = timetable.trip_stops(db, trip_id)
                 for vehicle in realtime.trip_vehicles(trip_id, stops, day, now.timestamp()):
                     if vehicle["stale"] or not vehicle["position"]:
                         continue

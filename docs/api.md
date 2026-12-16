@@ -35,7 +35,7 @@ V Bratislavě a Olomouci API seskupuje samostatná stanoviště se společným k
 
 Základ odpovědi odjezdů je `stop`, `generated_at`, `timezone`, `realtime_enabled` a pole `departures` a `previous_departures`. Schéma každého řádku je popsané v OpenAPI. Pro HA jsou připravená také pole `departure_time_display` a `minutes_until`. Minuty platí k `generated_at`, nejsou běžícími hodinami; klient musí odpověď obnovovat.
 
-`departure_time` je odhad, pokud je dostupný, jinak plánovaný čas. `scheduled_departure` zůstává zachován. `service_date` určuje provozní den: odjezd v 01:05 může patřit předchozímu dni jako 25:05. Seznam se řadí podle výsledného okamžiku. Konečné zastávky bez dalšího pokračování spoje se nevydávají za odjezdy.
+`departure_time` je odhad, pokud je dostupný, jinak plánovaný čas. `scheduled_departure` zůstává zachován. `service_date` určuje provozní den. Odjezd v 01:05 může patřit předchozímu dni jako 25:05. Pokud se v časovém okně střídají jízdní řády, provozní den určuje i verzi jízdního řádu použitou pro odjezd a detail spoje. Seznam se řadí podle výsledného okamžiku. Konečné zastávky bez dalšího pokračování spoje se nevydávají za odjezdy.
 
 ## Původ časů
 

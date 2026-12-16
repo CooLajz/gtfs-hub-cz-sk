@@ -1,4 +1,4 @@
-"""Build an indexed SQLite snapshot, then atomically replace the active timetable."""
+"""Build indexed SQLite snapshots and select them by GTFS service date."""
 
 import csv
 import hashlib
@@ -12,9 +12,11 @@ import unicodedata
 import uuid
 import zipfile
 from collections import Counter, defaultdict
-from contextlib import contextmanager
-from datetime import UTC, datetime, time, timedelta
+from contextlib import ExitStack, closing, contextmanager
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from threading import RLock
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
@@ -25,6 +27,9 @@ TZ = ZoneInfo("Europe/Prague")
 SCHEMA_VERSION = 3
 STOP_GROUP_PREFIX = "hub-station-"
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+HISTORY_PATTERN = "schedule-history-*.sqlite3"
+PREVIOUS_DEPARTURES_SECONDS = 86400
+DEPARTURE_LOOKBACK_SECONDS = 7200
 
 
 def folded(value):
@@ -66,17 +71,25 @@ CREATE TABLE exceptions (service_id TEXT, day TEXT, type INTEGER, PRIMARY KEY(se
 """
 
 
+@dataclass(frozen=True)
+class ScheduleSnapshot:
+    path: Path
+    db: sqlite3.Connection
+    meta: dict
+
+
 class Timetable:
     def __init__(self, directory, tz=TZ, *, group_by_stop_code=False):
         self.tz = tz
         self.group_by_stop_code = group_by_stop_code
         self._needs_reimport = False
+        self._lock = RLock()
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
         self.path = self.directory / "schedule.sqlite3"
         if self.path.exists():
             try:
-                with self.connect() as db:
+                with closing(self.open_database(self.path)) as db:
                     row = db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
                     version = json.loads(row[0]) if row else None
                     if version not in (2, SCHEMA_VERSION):
@@ -90,28 +103,80 @@ class Timetable:
     def ready(self):
         return self.path.exists() and not self._needs_reimport
 
-    @contextmanager
-    def connect(self):
-        if not self.ready:
-            raise RuntimeError("Jízdní řády se připravují")
-        db = sqlite3.connect(f"{self.path.as_uri()}?mode=ro", uri=True)
+    @staticmethod
+    def open_database(path):
+        # Published snapshots are immutable. Open readers can finish even after a rename or unlink.
+        db = sqlite3.connect(f"{path.as_uri()}?mode=ro&immutable=1", uri=True)
         db.row_factory = sqlite3.Row
-        try:
-            yield db
-        finally:
-            db.close()
+        return db
 
-    def metadata(self):
-        if not self.ready:
-            return {}
-        with self.connect() as db:
-            return {r["key"]: json.loads(r["value"]) for r in db.execute("SELECT * FROM meta")}
+    @staticmethod
+    def read_metadata(db):
+        return {r["key"]: json.loads(r["value"]) for r in db.execute("SELECT * FROM meta")}
+
+    @contextmanager
+    def snapshots(self):
+        with ExitStack() as stack:
+            with self._lock:
+                if not self.ready:
+                    raise RuntimeError("Jízdní řády se připravují")
+                snapshots = []
+                for path in (*self.directory.glob(HISTORY_PATTERN), self.path):
+                    db = stack.enter_context(closing(self.open_database(path)))
+                    snapshots.append(ScheduleSnapshot(path, db, self.read_metadata(db)))
+                snapshots.sort(key=lambda s: (s.meta["valid_from"] or "", s.meta["imported_at"],
+                                              s.path == self.path))
+            yield snapshots
+
+    @staticmethod
+    def snapshot_for_day(snapshots, day):
+        day_key = day.strftime("%Y%m%d")
+        # The earliest snapshot still provides a catalogue before service starts.
+        return next((s for s in reversed(snapshots) if (s.meta["valid_from"] or "") <= day_key),
+                    snapshots[0])
+
+    @contextmanager
+    def connect(self, day=None):
+        with self.snapshots() as snapshots:
+            yield self.snapshot_for_day(snapshots, day or datetime.now(self.tz).date()).db
+
+    def metadata(self, day=None):
+        with self._lock:
+            if not self.ready:
+                return {}
+            if day is None:
+                with closing(self.open_database(self.path)) as db:
+                    return self.read_metadata(db)
+        with self.snapshots() as snapshots:
+            return self.snapshot_for_day(snapshots, day).meta
 
     def download_identity(self):
         meta = self.metadata()
         if meta.get("group_by_stop_code", False) == self.group_by_stop_code:
             return meta.get("sha256")
         return None
+
+    def prune_history(self, now=None):
+        now = now or datetime.now(self.tz)
+        with self._lock:
+            if not self.ready:
+                return
+            with self.snapshots() as snapshots:
+                # Remove the expired prefix so older snapshots cannot take over a removed interval.
+                for old, successor in zip(snapshots, snapshots[1:]):
+                    if old.path == self.path:
+                        break
+                    start, end = old.meta["valid_from"], old.meta["valid_to"]
+                    switch = successor.meta["valid_from"]
+                    if start != switch:
+                        last_day = date.fromisoformat(switch) - timedelta(days=1)
+                        if end:
+                            last_day = min(last_day, date.fromisoformat(end))
+                        keep_until = (service_epoch(last_day, self.tz) + old.meta["max_time"]
+                                      + PREVIOUS_DEPARTURES_SECONDS + DEPARTURE_LOOKBACK_SECONDS)
+                        if now.timestamp() <= keep_until:
+                            break
+                    old.path.unlink(missing_ok=True)
 
     @staticmethod
     def group_stops(db, stops):
@@ -145,7 +210,7 @@ class Timetable:
             return False
         stage = self.directory / f"schedule-{uuid.uuid4().hex}.tmp"
         try:
-            with zipfile.ZipFile(archive) as z, sqlite3.connect(stage) as db:
+            with zipfile.ZipFile(archive) as z, closing(sqlite3.connect(stage)) as db:
                 if sum(i.file_size for i in z.infolist()) > 1024 * 1024 * 1024:
                     raise ValueError("GTFS archiv je příliš velký")
                 names = set(z.namelist())
@@ -259,23 +324,49 @@ class Timetable:
                     self.group_stops(db, rows("stops.txt"))
                 dates = db.execute(
                     "SELECT MIN(d),MAX(d) FROM (SELECT start d FROM calendar "
-                    "UNION ALL SELECT end FROM calendar UNION ALL SELECT day FROM exceptions)"
+                    "UNION ALL SELECT end FROM calendar UNION ALL SELECT day FROM exceptions WHERE type=1)"
                 ).fetchone()
+                feed_info = next(rows("feed_info.txt"), {})
+                valid_from = feed_info.get("feed_start_date") or dates[0]
+                valid_to = feed_info.get("feed_end_date") or dates[1]
+                try:
+                    first_day = date.fromisoformat(valid_from or "")
+                    last_day = date.fromisoformat(valid_to or "")
+                except ValueError:
+                    raise ValueError("GTFS nemá platný rozsah provozních dnů") from None
+                if (first_day > last_day or first_day.strftime("%Y%m%d") != valid_from
+                        or last_day.strftime("%Y%m%d") != valid_to):
+                    raise ValueError("GTFS nemá platný rozsah provozních dnů")
                 meta = {
                     "schema_version": SCHEMA_VERSION,
                     "sha256": digest,
                     "imported_at": datetime.now(UTC).isoformat(),
                     "counts": counts,
-                    "valid_from": dates[0],
-                    "valid_to": dates[1],
+                    "valid_from": valid_from,
+                    "valid_to": valid_to,
                     "max_time": db.execute("SELECT MAX(departure) FROM times").fetchone()[0],
                 }
                 if self.group_by_stop_code:
                     meta["group_by_stop_code"] = True
                 db.executemany("INSERT INTO meta VALUES (?,?)", ((k, json.dumps(v)) for k, v in meta.items()))
                 db.commit()
-            os.replace(stage, self.path)
-            self._needs_reimport = False
+            with self._lock:
+                previous = self.metadata()
+                if (previous.get("sha256") == digest and
+                        previous.get("group_by_stop_code", False) == self.group_by_stop_code):
+                    return False
+                history = None
+                if previous and previous["valid_from"] != valid_from:
+                    # Preserve the old inode before publishing the replacement.
+                    history = self.directory / f"schedule-history-{uuid.uuid4().hex}.sqlite3"
+                    os.link(self.path, history)
+                try:
+                    os.replace(stage, self.path)
+                except OSError:
+                    if history is not None:
+                        history.unlink(missing_ok=True)
+                    raise
+                self._needs_reimport = False
             return True
         finally:
             stage.unlink(missing_ok=True)
@@ -309,19 +400,22 @@ class Timetable:
             ]
 
     def has_trip(self, trip_id):
-        with self.connect() as db:
-            return db.execute("SELECT 1 FROM trips WHERE id=?", (trip_id,)).fetchone() is not None
+        with self.snapshots() as snapshots:
+            return any(s.db.execute("SELECT 1 FROM trips WHERE id=?", (trip_id,)).fetchone()
+                       for s in snapshots)
 
     def has_map_selection(self, selections):
-        with self.connect() as db:
-            return any(db.execute(
+        with self.snapshots() as snapshots:
+            return any(snapshot.db.execute(
                 "SELECT 1 FROM trips WHERE route_id=? AND (?='*' OR direction=?) LIMIT 1",
                 (s.route_id, s.direction, s.direction),
-            ).fetchone() is not None for s in selections)
+            ).fetchone() is not None for snapshot in snapshots for s in selections)
 
     def validate_stop(self, stop_id):
-        with self.connect() as db:
-            self.stop(db, stop_id)
+        with self.snapshots() as snapshots:
+            if not any(s.db.execute("SELECT 1 FROM stops WHERE id=?", (stop_id,)).fetchone()
+                       for s in snapshots):
+                raise KeyError(stop_id)
 
     @staticmethod
     def add_platform_labels(db, stop_id, platforms):
@@ -388,8 +482,12 @@ class Timetable:
             return stop
 
     @staticmethod
-    def active_services(db, day):
+    def active_services(snapshot, day):
         text = day.strftime("%Y%m%d")
+        start, end = snapshot.meta["valid_from"], snapshot.meta["valid_to"]
+        if not (start and end and start <= text <= end):
+            return set()
+        db = snapshot.db
         services = {
             r[0]
             for r in db.execute(
@@ -419,7 +517,9 @@ class Timetable:
         ]
 
     def trip(self, trip_id, service_date):
-        with self.connect() as db:
+        with self.snapshots() as snapshots:
+            snapshot = self.snapshot_for_day(snapshots, service_date)
+            db = snapshot.db
             r = db.execute(
                 """SELECT t.*,r.line,r.type AS route_type FROM trips t JOIN routes r ON r.id=t.route_id
                               WHERE t.id=?""",
@@ -434,7 +534,7 @@ class Timetable:
                 "wheelchair_accessible": {0: None, 1: True, 2: False}.get(r["wheelchair"]),
                 "bikes_allowed": {0: None, 1: True, 2: False}.get(r["bikes"]),
                 "service_date": service_date.isoformat(),
-                "active": r["service_id"] in self.active_services(db, service_date),
+                "active": r["service_id"] in self.active_services(snapshot, service_date),
                 "stops": [
                     {**s, "scheduled_departure": iso(origin + s["departure"], self.tz)}
                     for s in self.trip_stops(db, trip_id)
@@ -448,8 +548,11 @@ class Timetable:
                   "alerts_updated_at": iso(snapshot.timestamp, self.tz) if snapshot.timestamp else None}
         if stale or not snapshot.alerts:
             return result
-        with self.connect() as db:
-            ids = self.stop_ids(db, stop_id)
+        with self.connect(now.astimezone(self.tz).date()) as db:
+            try:
+                ids = self.stop_ids(db, stop_id)
+            except KeyError:
+                return result
             marks = ",".join("?" for _ in ids)
             sql = f"""SELECT DISTINCT t.id trip_id,t.route_id,t.direction,r.line,r.type,
                 s.id stop_id,s.parent FROM times st JOIN trips t ON t.id=st.trip_id
@@ -470,27 +573,36 @@ class Timetable:
     def departures(
         self, stop_id, realtime, now, limit=10, horizon=1440, line=None, direction=None, previous_limit=0
     ):
-        end = now.timestamp() + horizon * 60
-        start = now.timestamp() - (86400 if previous_limit else 0)
+        timestamp = now.timestamp()
+        end = timestamp + horizon * 60
+        start = timestamp - (PREVIOUS_DEPARTURES_SECONDS if previous_limit else 0)
         output = []
-        with self.connect() as db:
-            stop = self.stop(db, stop_id)
-            ids = self.stop_ids(db, stop_id)
-            marks = ",".join("?" for _ in ids)
-            max_time = json.loads(db.execute("SELECT value FROM meta WHERE key='max_time'").fetchone()[0])
+        trip_cache, stops = {}, {}
+        with self.snapshots() as snapshots:
+            max_time = max(s.meta["max_time"] for s in snapshots)
             first_day = datetime.fromtimestamp(start, self.tz).date() - timedelta(days=max_time // 86400 + 1)
             last_day = datetime.fromtimestamp(end, self.tz).date()
-            day = first_day
-            trip_cache = {}
+            today = self.snapshot_for_day(snapshots, now.astimezone(self.tz).date())
             realtime_trips = {k[0] for k in realtime.snapshot.vehicles} | {
                 k[0] for k in realtime.snapshot.updates
             }
-            while day <= last_day:
-                active = self.active_services(db, day)
+            for offset in range((last_day - first_day).days + 1):
+                day = first_day + timedelta(days=offset)
+                snapshot = self.snapshot_for_day(snapshots, day)
+                db = snapshot.db
+                if snapshot.path not in stops:
+                    stop = db.execute("SELECT id,name FROM stops WHERE id=?", (stop_id,)).fetchone()
+                    stops[snapshot.path] = (stop, self.stop_ids(db, stop_id) if stop else [])
+                stop, ids = stops[snapshot.path]
+                active = self.active_services(snapshot, day) if ids else set()
+                if not active:
+                    continue
+                marks = ",".join("?" for _ in ids)
                 origin = service_epoch(day, self.tz)
+                service_date = day.isoformat()
                 # Two-hour lookback retains delayed departures that have already passed in the timetable.
-                lo = max(0, int(start - origin - 7200))
-                hi = int(end - origin + 7200)
+                lo = max(0, int(start - origin - DEPARTURE_LOOKBACK_SECONDS))
+                hi = int(end - origin + DEPARTURE_LOOKBACK_SECONDS)
                 sql = f"""SELECT st.*, t.service_id,t.direction,t.wheelchair,t.bikes,t.route_id,
                     COALESCE(NULLIF(st.stop_headsign,''),t.headsign) AS destination,
                     r.line,r.type,s.platform,s.name FROM times st
@@ -511,18 +623,19 @@ class Timetable:
                         continue
                     scheduled = origin + row["departure"]
                     trip_id = row["trip_id"]
-                    if trip_id not in trip_cache:
-                        trip_cache[trip_id] = (
+                    trip_key = (service_date, trip_id)
+                    if trip_key not in trip_cache:
+                        trip_cache[trip_key] = (
                             self.trip_stops(db, trip_id) if trip_id in realtime_trips else []
                         )
-                    estimate = realtime.estimate(row, day, origin, trip_cache[trip_id], now.timestamp())
+                    estimate = realtime.estimate(row, day, origin, trip_cache[trip_key], timestamp)
                     effective = estimate.get("estimated_epoch") or scheduled
                     if not start <= effective <= end:
                         continue
                     output.append(
                         {
                             "trip_id": trip_id,
-                            "service_date": day.isoformat(),
+                            "service_date": service_date,
                             "stop_id": row["stop_id"],
                             "stop_sequence": row["seq"],
                             "line": row["line"],
@@ -538,7 +651,7 @@ class Timetable:
                             "departure_time_display": datetime.fromtimestamp(
                                 effective, self.tz
                             ).strftime("%H:%M"),
-                            "minutes_until": math.ceil((effective - now.timestamp()) / 60),
+                            "minutes_until": math.ceil((effective - timestamp) / 60),
                             "delay_seconds": estimate.get("delay_seconds"),
                             "source": estimate.get("source", "schedule"),
                             "realtime_updated_at": iso(estimate["timestamp"], self.tz)
@@ -550,29 +663,33 @@ class Timetable:
                             "bikes_allowed": {0: None, 1: True, 2: False}.get(row["bikes"]),
                         }
                     )
-                day += timedelta(days=1)
+            stop = stops[today.path][0]
+            if stop is None:
+                stop = next((stop for stop, _ in reversed(stops.values()) if stop is not None), None)
+            if stop is None:
+                raise KeyError(stop_id)
         output.sort(
             key=lambda r: (datetime.fromisoformat(r["departure_time"]).timestamp(), r["line"], r["trip_id"])
         )
         upcoming = [
-            r for r in output if datetime.fromisoformat(r["departure_time"]).timestamp() >= now.timestamp()
+            r for r in output if datetime.fromisoformat(r["departure_time"]).timestamp() >= timestamp
         ][:limit]
         previous = [
-            r for r in output if datetime.fromisoformat(r["departure_time"]).timestamp() < now.timestamp()
+            r for r in output if datetime.fromisoformat(r["departure_time"]).timestamp() < timestamp
         ]
         previous = list(reversed(previous[-previous_limit:])) if previous_limit else []
         # Positions do not imply that a delay estimate is available for this stop.
         for row in upcoming + previous:
             vehicles = realtime.trip_vehicles(
                 row["trip_id"],
-                trip_cache[row["trip_id"]],
-                datetime.fromisoformat(row["service_date"]).date(),
-                now.timestamp(),
+                trip_cache[(row["service_date"], row["trip_id"])],
+                date.fromisoformat(row["service_date"]),
+                timestamp,
             )
             row["has_vehicle_position"] = any(v["position"] and not v["stale"] for v in vehicles)
         return {
             "stop": {"id": stop["id"], "name": stop["name"]},
-            "generated_at": iso(now.timestamp(), self.tz),
+            "generated_at": iso(timestamp, self.tz),
             "timezone": self.tz.key,
             "departures": upcoming,
             "previous_departures": previous,
