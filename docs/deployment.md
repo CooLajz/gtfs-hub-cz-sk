@@ -85,4 +85,6 @@ Intervaly můžete změnit v Portaineru v části **Environment variables** dan�
 
 Realtime je **výchozí vypnutý**. Pro jeho použití nastavte v `.env` nebo v Portaineru `IDSJMK_REALTIME_ENABLED=true` a znovu nasaďte Stack. Nastavení platí pro všechny přiložené Compose varianty. Hodnota `false` nebo neuvedená proměnná znamená provoz pouze podle jízdního řádu: realtime se nestahuje, odjezdy neobsahují odhady, zpoždění, polohy ani upozornění. Web nabídne mapu zastávek spoje bez vozidel. Statické GTFS se nadále obnovuje podle `IDSJMK_GTFS_INTERVAL_SECONDS`.
 
-Stejný obsah GTFS se znovu neimportuje. Nový archiv se zkontroluje a importuje do oddělené databáze, která pak atomicky nahradí původní. Při chybě zůstává poslední funkční jízdní řád. Realtime snapshot se pravidelně nahrazuje a ověřená cache se obnovuje po restartu.
+Stejný obsah GTFS se znovu neimportuje. Parser nový archiv zkontroluje a zveřejní atomicky. Pokud má nový jízdní řád jiné datum začátku platnosti, parser uchová dosavadní kopii ve stejném svazku. Odjezdy a detail spoje vybírají jízdní řád podle provozního dne, takže noční spoj zůstává ve správném jízdním řádu i po půlnoci. Při pravidelné kontrole zdroje parser odstraní doběhlé kopie, jakmile je nepotřebuje ani pro minulé odjezdy. Čistá instalace má k dispozici provozní dny staženého feedu.
+
+Při chybě importu zůstávají uložené jízdní řády dostupné. Realtime snapshot se pravidelně nahrazuje a ověřená cache se obnovuje po restartu.

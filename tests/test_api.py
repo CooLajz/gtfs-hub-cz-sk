@@ -18,7 +18,7 @@ JMK_API = "/api/v1/sources/idsjmk"
 
 def archive(
     path, invalid=False, *, timezone="Europe/Prague", stop_name="Nádraží", frequencies=None,
-    stop_headsign="", shared_stop_code_platforms=None,
+    stop_headsign="", shared_stop_code_platforms=None, line="501", feed_start=None,
 ):
     files = {
         "agency.txt": [["agency_timezone"], [timezone]],
@@ -39,7 +39,7 @@ def archive(
         ],
         "routes.txt": [
             ["route_id", "route_short_name", "route_long_name", "route_type"],
-            ["R", "501", "Test", 3],
+            ["R", line, "Test", 3],
         ],
         "trips.txt": [
             [
@@ -97,6 +97,8 @@ def archive(
             row.append(stop_headsign if row[0] == "T" and row[4] == 1 else "")
     if frequencies is not None:
         files["frequencies.txt"] = frequencies
+    if feed_start is not None:
+        files["feed_info.txt"] = [["feed_start_date", "feed_end_date"], [feed_start, "20261231"]]
     if invalid:
         files.pop("trips.txt")
     with zipfile.ZipFile(path, "w") as z:
@@ -139,6 +141,82 @@ def test_failed_import_preserves_old_snapshot(timetable, tmp_path):
 
 def test_same_archive_does_not_replace_snapshot(timetable, tmp_path):
     assert not timetable.import_zip(tmp_path / "gtfs.zip")
+
+
+def test_future_schedule_preserves_departures_by_service_day(tmp_path, monkeypatch):
+    class FixedDatetime(datetime):
+        observed = at("2026-10-10T13:59:00")
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.observed.astimezone(tz)
+
+    monkeypatch.setattr("api.main.datetime", FixedDatetime)
+    settings = Settings(data_dir=tmp_path / "db", download_enabled=False)
+    timetable = create_app(settings).state.timetable
+    timetable.import_zip(archive(tmp_path / "old.zip"))
+    old_identity = timetable.download_identity()
+
+    # Both calendars include the earlier dates. The declared feed start controls the cutover.
+    new = archive(tmp_path / "new.zip", line="502", feed_start="20261011")
+    assert timetable.import_zip(new)
+    new_identity = timetable.download_identity()
+    assert new_identity != old_identity
+    assert not timetable.import_zip(new)
+    with pytest.raises(ValueError):
+        timetable.import_zip(archive(tmp_path / "invalid.zip", invalid=True))
+
+    app = create_app(settings)
+    timetable = app.state.timetable
+    assert timetable.download_identity() == new_identity
+    assert timetable.metadata(at("2026-10-10").date())["sha256"] == old_identity
+    with TestClient(app) as client:
+        status = client.get(f"{JMK_API}/status").json()
+        assert status["schedule"]["sha256"] == old_identity
+        FixedDatetime.observed = at("2026-10-11T00:59:00")
+        status = client.get(f"{JMK_API}/status").json()
+        assert status["schedule"]["sha256"] == new_identity
+        response = client.get(f"{JMK_API}/stops/P/departures?horizon=900").json()
+        assert [(d["trip_id"], d["line"], d["service_date"]) for d in response["departures"]] == [
+            ("N", "501", "2026-10-10"),
+            ("T", "502", "2026-10-11"),
+        ]
+        night, _ = response["departures"]
+        assert night["scheduled_departure"] == "2026-10-11T01:05:00+02:00"
+        detail = client.get(f"{JMK_API}/trips/N?service_date={night['service_date']}").json()
+        assert detail["active"] and detail["line"] == night["line"]
+    assert board(timetable, now="2026-10-12T13:59:00", horizon=60) == []
+    previous = timetable.departures("P", Realtime(), at("2026-10-11T01:06"), previous_limit=1)
+    assert previous["previous_departures"][0]["line"] == "501"
+
+
+def test_future_only_then_importing_an_older_schedule(tmp_path):
+    timetable = Timetable(tmp_path / "db")
+    timetable.import_zip(archive(tmp_path / "new.zip", line="502", feed_start="20261011"))
+    assert board(timetable, now="2026-10-10T13:59:00", horizon=60) == []
+    timetable.import_zip(archive(tmp_path / "old.zip"))
+    assert board(timetable, now="2026-10-10T13:59:00", horizon=60)[0]["line"] == "501"
+    assert board(timetable, now="2026-10-11T13:59:00", horizon=60)[0]["line"] == "502"
+
+
+def test_scheduled_updates_are_kept_until_previous_departures_expire(timetable, tmp_path):
+    timetable.import_zip(archive(tmp_path / "next.zip", line="502", feed_start="20261011"))
+    timetable.import_zip(archive(tmp_path / "later.zip", line="503", feed_start="20261013"))
+    assert board(timetable, now="2026-10-10T13:59:00", horizon=60)[0]["line"] == "501"
+    assert board(timetable, now="2026-10-11T13:59:00", horizon=60)[0]["line"] == "502"
+    assert board(timetable, now="2026-10-13T13:59:00", horizon=60)[0]["line"] == "503"
+
+    timetable.prune_history(at("2026-10-12T02:59:00"))
+    assert len(list(timetable.directory.glob("schedule-history-*.sqlite3"))) == 2
+    with timetable.snapshots() as snapshots:
+        first = timetable.snapshot_for_day(snapshots, at("2026-10-10").date())
+        timetable.prune_history(at("2026-10-12T04:00:00"))
+        assert not first.path.exists()
+        assert first.db.execute("SELECT line FROM routes").fetchone()[0] == "501"
+    assert len(list(timetable.directory.glob("schedule-history-*.sqlite3"))) == 1
+    timetable.prune_history(at("2026-10-15T12:00:00"))
+    assert not list(timetable.directory.glob("schedule-history-*.sqlite3"))
+    assert board(timetable, now="2026-10-15T13:59:00", horizon=60)[0]["line"] == "503"
 
 
 @pytest.mark.parametrize("source_id,timezone,codes,grouped", [
@@ -733,10 +811,11 @@ def test_map_catalogue_and_direction_filters(timetable):
     assert not map_vehicles(timetable, rt, selection, True, now)['vehicles']
 
 
-def test_map_previous_service_day_and_calendar(timetable):
+def test_map_previous_service_day_and_calendar(timetable, tmp_path):
     from api.models import MapSelection
     from api.vehicle_map import map_vehicles
 
+    timetable.import_zip(archive(tmp_path / "next.zip", line="502", feed_start="20261012"))
     now = at('2026-10-12T01:10:00')
     rt = Realtime()
     vehicle = vehicle_rt(now).vehicles[('T', '')]
@@ -745,6 +824,7 @@ def test_map_previous_service_day_and_calendar(timetable):
     rows = map_vehicles(timetable, rt, [MapSelection(route_id='R')], True, now)['vehicles']
     assert len(rows) == 1
     assert rows[0]['service_date'] == '2026-10-11'
+    assert rows[0]['line'] == '501'
     now = at('2026-10-12T14:03:00')
     rt.snapshot = vehicle_rt(now)
     assert not map_vehicles(timetable, rt, [MapSelection(route_id='R')], True, now)['vehicles']

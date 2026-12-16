@@ -76,7 +76,7 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_
         state["importing"] = True
         try:
             await asyncio.to_thread(timetable.import_zip, target)
-            return timetable.metadata()["sha256"]
+            return timetable.download_identity()
         finally:
             state["importing"] = False
 
@@ -96,6 +96,10 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_
 
     async def static_loop(client):
         while True:
+            try:
+                await asyncio.to_thread(timetable.prune_history)
+            except OSError as exc:
+                LOG.warning("Úklid uložených jízdních řádů selhal: %s", type(exc).__name__)
             delay = downloader.remaining("gtfs", settings.gtfs_url, timetable.download_identity())
             if delay > 0:
                 await asyncio.sleep(delay)
@@ -203,7 +207,8 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_
 
     @router.get("/status")
     def status():
-        meta = timetable.metadata()
+        today = datetime.now(tz).date()
+        meta = timetable.metadata(today)
         valid_to = meta.get("valid_to")
         return {
             "version": API_VERSION,
@@ -212,7 +217,7 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_
             **state,
             "schedule": meta,
             "downloads": source_status(),
-            "schedule_expired": bool(valid_to and valid_to < datetime.now(tz).strftime("%Y%m%d")),
+            "schedule_expired": bool(valid_to and valid_to < today.strftime("%Y%m%d")),
             "realtime": {
                 "enabled": True,
                 "download_state": demand.status,
@@ -360,10 +365,20 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_
         view = realtime.frozen()
 
         def result():
-            ids = {key[0] for key in view.snapshot.vehicles if not trip_id or key[0] == trip_id}
-            with timetable.connect() as db:
-                positions = {key: timetable.trip_stops(db, key) for key in ids}
-            return {"vehicles": view.vehicle_list(trip_id, stops_by_trip=positions)}
+            today = datetime.now(tz).date()
+            positions = {}
+            with timetable.snapshots() as snapshots:
+                for key in view.snapshot.vehicles:
+                    vehicle_trip, start_date = key
+                    if trip_id and vehicle_trip != trip_id:
+                        continue
+                    try:
+                        day = Date.fromisoformat(start_date) if start_date else today
+                    except ValueError:
+                        continue
+                    db = timetable.snapshot_for_day(snapshots, day).db
+                    positions[key] = timetable.trip_stops(db, vehicle_trip)
+            return {"vehicles": view.vehicle_list(trip_id, stops_by_vehicle=positions)}
 
         return await asyncio.to_thread(result)
 

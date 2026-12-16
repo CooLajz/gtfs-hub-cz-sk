@@ -160,7 +160,7 @@ class Realtime:
             "status": status, "source": "realtime",
         }
 
-    def vehicle_list(self, trip_id=None, stops=None, service_date=None, stops_by_trip=None, now=None):
+    def vehicle_list(self, trip_id=None, stops=None, service_date=None, stops_by_vehicle=None, now=None):
         snap = self.snapshot
         now = time.time() if now is None else now
         result = []
@@ -177,7 +177,8 @@ class Realtime:
                 continue
             position = v["position"]
             valid = None
-            trip_stops = stops_by_trip.get(v["trip_id"], []) if stops_by_trip is not None else stops
+            key = (v["trip_id"], v.get("start_date", ""))
+            trip_stops = stops_by_vehicle.get(key, []) if stops_by_vehicle is not None else stops
             if trip_stops and position:
                 # Broad sanity bound for JMK, not map matching. Reject gross source GPS errors.
                 valid = min(distance(position, stop) for stop in trip_stops) <= 25_000
