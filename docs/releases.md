@@ -9,7 +9,7 @@ Změny se nejprve ověří v CI a na testovací instalaci. Repozitář obsahuje 
 5. Workflow sestaví obrazy `ghcr.io/coolajz/gtfs-hub-api:X.Y.Z`, `ghcr.io/coolajz/gtfs-hub-web:X.Y.Z` a `ghcr.io/coolajz/gtfs-hub-ha:X.Y.Z` pro AMD64 a ARM64 a vytvoří **draft** GitHub releasu se třemi Compose konfiguracemi, příkladem prostředí, licencí, uvedením zdrojů dat a ZIPem integrace.
 6. Při prvním publikování ověřte veřejnou viditelnost všech tří GHCR balíčků; veřejný repozitář nezaručuje veřejný balíček. Otestujte stažení bez přihlášení, doplňte poznámky a teprve potom zveřejněte release.
 
-Již vydané tagy nepřepisujte. Při aktualizaci v Portaineru změňte tag obrazu na vybrané vydání, stáhněte nový obraz a znovu nasaďte Stack. Zachovejte stejný svazek s daty. Databázi GTFS lze znovu vytvořit importem, ale soubor `instance-id` identifikuje server v Home Assistantu a je potřeba ho zachovat.
+Již vydané tagy nepřepisujte. Při aktualizaci v Portaineru změňte tag obrazu na vybrané vydání, stáhněte nový obraz a znovu nasaďte Stack. Zachovejte stejný svazek s daty. Zachovejte soubor `instance-id` i databáze jízdních řádů. Obsahují historii stálých klíčů, kterou nové stažení nedokáže obnovit. Viz [aktualizace na 0.4.0](deployment.md#aktualizace-na-040).
 
 Tag spouští také znovu všechny kontroly z CI. Pro každý nový release ověřte jejich konkrétní běh; úspěch starší verze nezaručuje funkčnost aktuálního vydání.
 
@@ -33,7 +33,7 @@ Teprve po úspěšném dokončení všech vývojových obrazů zavolá workflow 
 
 Automatické commity obsahují `[skip ci]` a použitý `GITHUB_TOKEN` při pushi sám nespouští další workflow, takže nevzniká nekonečné sestavování. Automatika nezapisuje do pracovní větve `develop`, takže nevyžaduje stahování svých commitů před dalším vývojovým pushem. GitHub, HACS i stávající HA repozitář nadále používají `main`.
 
-GTFS Hub CZ/SK vyžaduje čisté přidání nové aplikace a integrace. Automatický přechod ze staré integrace s jiným názvem není podporován. Databáze jízdního řádu používá schéma 3. Cache schématu 2 z dosavadního Dev sestavení server znovu stáhne a atomicky nahradí běžným importem GTFS. Do dokončení importu vracejí datové endpointy 503. Identita zdroje a statistiky se zachovají. Při chybě importu původní soubor zůstane uložený a server import zopakuje. Starší interní a neznámé formáty server ohlásí při startu bez úprav souboru.
+Před vydáním ověřte čistou instalaci i přímý přechod z 0.2.0 a 0.3.0. Databáze se převádí ze schématu 3 na 4 před dalším stažením. Zkontrolujte zachování stálého klíče po restartu, obě verze jízdního řádu kolem půlnoci a identitu původních entit při automatickém převodu i novém výběru. Automatický přechod ze staré integrace s jiným názvem není podporován. Cache schématu 2 z dosavadního Dev sestavení server znovu stáhne a atomicky nahradí běžným importem GTFS. Do dokončení importu vracejí datové endpointy 503. Identita zdroje a statistiky se zachovají. Při chybě importu původní soubor zůstane uložený a server import zopakuje. Starší interní a neznámé formáty server ohlásí při startu bez úprav souboru.
 
 Opožděné publikování stabilní verze zachová zdroje novějšího úspěšně publikovaného Dev sestavení ve větvi `main`.
 

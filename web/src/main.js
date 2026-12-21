@@ -2,6 +2,7 @@ import "leaflet/dist/leaflet.css";
 import { setupStatistics } from "./statistics.js";
 import L from "leaflet";
 import { renderAlerts } from "./alerts.js";
+import { restoreFilters, stopReference } from "./stops.js";
 import { vehicleIcon, mdiIcon, mdiBicycle, mdiWheelchairAccessibility } from "./transport-icons.js";
 
 const sourceListUrl = "/api/v1/sources";
@@ -123,7 +124,7 @@ async function search() {
         ? `${stop.platforms} stanovišť · všechny odjezdy`
         : stop.platform ? `Stanoviště ${stop.platform}` : `Zastávka ${stop.id}`;
       b.append(sub);
-      b.addEventListener("click", () => selectStop(stop.id));
+      b.addEventListener("click", () => selectStop(stopReference(stop)));
       $("results").append(b);
     }
     if (!data.stops.length) {
@@ -175,9 +176,19 @@ async function selectStop(id, params = new URLSearchParams()) {
   ++searchSequence;
   ++boardSequence;
   closeResults();
+  clearTimeout(refreshTimer);
+  selected = board = null;
+  $("departures").replaceChildren();
+  renderAlerts($("alerts"), null);
+  $("updated").textContent = "";
+  $("stop-title").textContent = "";
+  $("empty").hidden = true;
+  for (const name of ["platform", "line", "direction", "refresh", "ha", "api-link"])
+    $(name).disabled = true;
   notice("Načítám zastávku…");
   try {
     const stop = await api(`stops/${encodeURIComponent(id)}`);
+    const filters = await restoreFilters(stop, params, api);
     if (seq !== selectionSequence) return;
     selected = stop;
     $("search").value = stop.name;
@@ -186,11 +197,10 @@ async function selectStop(id, params = new URLSearchParams()) {
     filterOptions("line", stop.lines, "Všechny linky");
     filterOptions(
       "platform",
-      stop.platforms.map((p) => ({ value: p.id, label: p.platform || p.label || p.id })),
+      stop.platforms.map((p) => ({ value: stopReference(p), label: p.platform || p.label || p.id })),
       "Všechna stanoviště",
     );
-    for (const name of ["direction", "line", "platform"])
-      if (params.get(name)) $(name).value = params.get(name);
+    for (const [name, value] of Object.entries(filters)) $(name).value = value;
     $("refresh").disabled = false;
     $("ha").disabled = false;
     $("api-link").disabled = false;
@@ -204,7 +214,7 @@ function boardPath(includePrevious = false) {
   if (includePrevious) p.set("previous_limit", "1");
   for (const name of ["line", "direction"])
     if ($(name).value) p.set(name, $(name).value);
-  return `stops/${encodeURIComponent($("platform").value || selected.id)}/departures?${p}`;
+  return `stops/${encodeURIComponent($("platform").value || stopReference(selected))}/departures?${p}`;
 }
 function filterLink(container, name, value, label, key) {
   if (!value || ![...$(name).options].some((o) => o.value === value)) {
@@ -230,7 +240,7 @@ async function refresh() {
   const seq = ++boardSequence;
   clearTimeout(refreshTimer);
   $("refresh").disabled = true;
-  const params = new URLSearchParams({ source: sourceId, stop: selected.id });
+  const params = new URLSearchParams({ source: sourceId, stop: stopReference(selected) });
   for (const name of ["line", "direction", "platform"])
     if ($(name).value) params.set(name, $(name).value);
   if ($("show-previous").checked) params.set("previous", "1");
@@ -318,8 +328,9 @@ function renderBoard() {
     dest.append(pastLabel);
     dest.append(vehicleFeatures(d));
     const platform = cell("", "platform-col");
-    const platformLabel = d.platform || selected.platforms.find((p) => p.id === d.stop_id)?.label;
-    filterLink(platform, "platform", platformLabel ? d.stop_id : null, platformLabel || "—", key);
+    const ref = stopReference(d);
+    const platformLabel = d.platform || selected.platforms.find((p) => stopReference(p) === ref)?.label;
+    filterLink(platform, "platform", platformLabel ? ref : null, platformLabel || "—", key);
     const time = cell("");
     const strong = document.createElement("span");
     strong.className = "time";
@@ -440,7 +451,7 @@ async function updateTrip() {
     $("detail-features").replaceChildren(vehicleFeatures(trip, true));
     const vehicles = (trip.vehicles || []).filter((v) => !v.stale && v.position);
     const stopProgress = (s) => vehicles.find((v) =>
-      v.current_stop?.stop_sequence === s.seq && v.current_stop.stop_id === s.stop_id,
+      v.current_stop?.stop_sequence === s.seq && stopReference(v.current_stop) === stopReference(s),
     )?.current_stop;
     const stopStatus = (s) => stopProgress(s)?.status;
     const stopLabel = (status) => ({
@@ -461,7 +472,7 @@ async function updateTrip() {
       li.append(t, name);
       const label = stopLabel(stopStatus(s));
       if (label) {
-        li.dataset.stopKey = `${s.stop_id}/${s.seq}`;
+        li.dataset.stopKey = `${stopReference(s)}/${s.seq}`;
         li.classList.add("vehicle-stop");
         const badge = document.createElement("small");
         const progress = stopProgress(s);

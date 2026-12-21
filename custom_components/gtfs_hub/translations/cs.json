@@ -68,7 +68,8 @@
           "title": "Nastavení tabule",
           "data": {
             "limit": "Počet odjezdů",
-            "realtime": "Používat realtime data (zpoždění a upozornění)"
+            "realtime": "Používat realtime data (zpoždění a upozornění)",
+            "change_stop": "Změnit zastávku, stanoviště nebo filtry"
           },
           "description": "Při vypnutí se použije pouze jízdní řád. Tabule nebude vyžadovat stahování realtime dat. Nastavení platí pro její senzor a všechny navázané karty."
         },
@@ -83,11 +84,15 @@
         "cannot_connect": "Server není dostupný nebo nevrátil platná data.",
         "invalid_url": "Zadejte HTTP(S) adresu bez přihlašovacích údajů.",
         "not_ready": "Server právě připravuje jízdní řády. Zkuste to za chvíli.",
-        "no_stops": "Žádná zastávka nebyla nalezena."
+        "no_stops": "Žádná zastávka nebyla nalezena.",
+        "stop_selection": "Zastávku již nelze jednoznačně určit. Vyhledejte ji znovu."
       },
       "abort": {
         "already_configured": "Tato odjezdová tabule už je nastavená.",
-        "reconfigure_successful": "Nastavení tabule bylo uloženo."
+        "reconfigure_successful": "Nastavení tabule bylo uloženo.",
+        "upgrade_server": "Před změnou zastávky aktualizujte server alespoň na verzi 0.4.0.",
+        "wrong_source": "Adresa nyní patří jiné instanci serveru. Ověřte připojení před změnou tabule.",
+        "cannot_connect": "Server není dostupný nebo nevrátil platná data."
       },
       "entry_type": "Odjezdová tabule",
       "initiate_flow": {
@@ -156,6 +161,12 @@
       "continuous_updates": {
         "name": "Průběžné obnovování"
       }
+    }
+  },
+  "issues": {
+    "stop_selection": {
+      "title": "Zkontrolujte zastávku tabule {board}",
+      "description": "Server nedokáže bezpečně určit zastávku ({reason}). V nastavení integrace GTFS Hub CZ/SK ověřte zdroj dat. U stávající tabule zvolte Překonfigurovat a zaškrtněte Změnit zastávku, stanoviště nebo filtry. Vyberte zastávku a potvrďte filtry. Tabuli nemažte."
     }
   }
 }

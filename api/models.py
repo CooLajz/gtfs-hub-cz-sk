@@ -7,6 +7,7 @@ from .transport import TransportMode
 
 class StopSummary(BaseModel):
     id: str
+    stop_key: str = Field(description="Stálý klíč zastávky nebo stanoviště v tomto zdroji.")
     name: str
 
 
@@ -16,6 +17,7 @@ class Departure(BaseModel):
         description="Provozní den spoje, YYYY-MM-DD; po půlnoci může být předchozí den."
     )
     stop_id: str
+    stop_key: str = Field(description="Stálý klíč konkrétního místa odjezdu.")
     stop_sequence: int
     line: str
     route_type: int = Field(description="Původní GTFS route_type z routes.txt; druh dopravy dané linky.")

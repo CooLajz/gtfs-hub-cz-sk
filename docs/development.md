@@ -29,6 +29,16 @@ Parser stahuje společná zdrojová data a API z nich obsluhuje všechny klienty
 
 API funguje samostatně. Jeden datový svazek patří jedné instanci API s jedním procesem Uvicornu. Nový GTFS se importuje odděleně a teprve po úspěchu nahradí původní databázi. Časy, kalendář provozních dnů a čerstvost realtime mají význam pro správnost klienta: [podrobnosti API](api.md).
 
+## Identita zastávek při importu
+
+Každý zdroj má vlastní SQLite databázi. Tabulka `stop_keys` spojuje místní GTFS ID se stálým klíčem. `stop_imports` eviduje revize a součty, `stop_changes` uchovává pouze vznik a změny vazeb. Historie se přenáší z posledního přijatého importu. Jako základ porovnání slouží jízdní řád pro první provozní den nového exportu. Před publikováním parser sestaví jízdní řád, vazby i historii v jednom souboru. Při čtení zůstává otevřena konzistentní sada databází pro celý dotaz.
+
+Nejdříve se porovnávají stanoviště se shodným ID. Při změně ID může pomoci jednoznačný kód stanoviště u téže identifikované skupiny. Musí souhlasit druh místa a vyplněné kódy. Přesun nad 150 m nebo nad 35 m při změně názvu shodu vyloučí. Samotná poloha ani název k přiřazení nestačí.
+
+U skupin parser vyhodnotí všechny vazby rozpoznaných stanovišť v obou směrech. Při změně ID potřebuje jedinou navazující skupinu s nadpoloviční většinou členů na obou stranách. Sloučení a rozdělení přeruší automatické přiřazení skupiny. Jednoznačná stanoviště si přitom ponechají své klíče. Pravidla nepoužívají číselné části ID KORDIS. Seskupování podle `stop_code` se řídí definicí konkrétního zdroje.
+
+Změna konfigurace tabule v HA nikdy neodvozuje nové ID zařízení ze zvolené zastávky. Ověření duplicity porovnává výběr zastávky, linku a směr ve stejném připojení. Při automatické migraci se aktualizuje jen klíč podřízené konfigurace.
+
 ## Větve Gitu
 
 Pro vývoj používejte `develop` s upstreamem `origin/develop`. Automatika publikuje otestované zdroje a manifesty aplikací do `main`; do pracovní větve nezapisuje. Push z Codexu proto není blokovaný následným automatickým commitem. HA a HACS nadále používají stejný repozitář a `main`. Podrobnosti uvádí [postup vydávání](releases.md#pracovní-a-distribuční-větev).
@@ -60,6 +70,7 @@ První start automaticky stáhne jízdní řády a vytvoří databázi v `data/`
 | --- | --- |
 | `api/main.py`, `api/models.py` | HTTP endpointy a datové modely |
 | `api/gtfs.py`, `api/realtime.py`, `api/vehicle_map.py` | Jízdní řády, odhady a polohy |
+| `api/stop_identity.py` | Párování zastávek, historie, převod starých ID a diagnostika |
 | `api/downloads.py`, `api/statistics.py` | Obnova zdrojů a statistiky |
 | `web/` | Samostatný web, Vite a nginx proxy |
 | `custom_components/gtfs_hub/` | HA konfigurace, klient, senzory a WebSocket |
@@ -73,19 +84,21 @@ První start automaticky stáhne jízdní řády a vytvoří databázi v `data/`
 ## První klient API
 
 1. Ověřte `GET /health/ready`; 503 během prvního importu znamená přípravu dat.
-2. Vyhledejte zastávku a z odpovědi převezměte řetězcové ID.
+2. Vyhledejte zastávku a z odpovědi převezměte `stop_key`. Uložte i oblast a `instance_id` serveru.
 3. Načtěte detail zastávky pro stanoviště, linky a směry.
 4. Vyžádejte odjezdy. `departure_time` již obsahuje dostupný odhad; zpoždění k němu znovu nepřičítejte.
 
 ```sh
 curl --fail 'http://127.0.0.1:8000/api/v1/sources/idsjmk/stops?query=nadrazi&limit=5'
-# ID nahraďte skutečným identifikátorem z odpovědi, v URL jej zakódujte.
-curl --fail 'http://127.0.0.1:8000/api/v1/sources/idsjmk/stops/ID/departures?limit=6'
+# STOP_KEY nahraďte hodnotou stop_key z odpovědi.
+curl --fail 'http://127.0.0.1:8000/api/v1/sources/idsjmk/stops/STOP_KEY/departures?limit=6'
 ```
 
 Ve webu lze stejnou URL sestavit tlačítkem **API URL / JSON** podle aktuálních filtrů. Pro interaktivní zkoušení slouží `/docs`, pro generování klienta `/openapi.json`. [Reference API](api.md) popisuje také vypnutý realtime, upozornění, mapové endpointy a statistiky. Syntetické příklady v dokumentaci nejsou živý jízdní řád.
 
 ## Ověření
+
+Regresní testy změn jízdních řádů a identit jsou v `tests/test_stop_identities.py`. Testy registrů, migrace a ručního výběru v `tests/test_ha_config_flow.py` spusťte také v prostředí s Home Assistantem podle CI. Testy `tests/web_stops.test.mjs` ověřují staré odkazy a zachování filtrů.
 
 ```sh
 uv run pytest -q

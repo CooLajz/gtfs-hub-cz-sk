@@ -172,7 +172,9 @@ def test_board_uses_parent_url_and_duplicate_is_rejected():
             flow.client.departures = AsyncMock()
             data = {'line': ALL_VALUES, 'direction': ALL_VALUES, 'platform': ALL_VALUES, 'limit': 10}
             first = await flow.async_step_board(data)
-            entry.subentries['board'] = SimpleNamespace(unique_id=first['unique_id'])
+            entry.subentries['board'] = SimpleNamespace(
+                unique_id=first['unique_id'], data=first['data'], subentry_type="board",
+            )
             second = await flow.async_step_board(data)
             assert second['reason'] == 'already_configured'
     asyncio.run(run())
@@ -231,6 +233,7 @@ def test_source_setup_isolates_failed_boards_and_statistics(tmp_path):
         with patch('custom_components.gtfs_hub.async_get_clientsession'), \
              patch('custom_components.gtfs_hub.Client') as client:
             client.return_value.statistics = AsyncMock(side_effect=APIError('Old API'))
+            client.return_value.resolve_board = AsyncMock(return_value=None)
             client.return_value.departures = AsyncMock(side_effect=departures)
             assert await async_setup_entry(hass, entry)
             runtime = hass.data['gtfs_hub']['source']
@@ -418,3 +421,225 @@ def test_setup_rejects_internal_config_entry_without_source():
     entry = SimpleNamespace(data={"base_url": "http://source.test", "instance_id": "source"})
     with pytest.raises(ConfigEntryError, match="nemá zvolenou oblast"):
         asyncio.run(async_setup_entry(Mock(), entry))
+
+
+def test_legacy_board_migration_preserves_real_ha_registries_and_manual_reselection(tmp_path):
+    from types import MappingProxyType
+
+    from homeassistant import config_entries
+    from homeassistant.core import HomeAssistant
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.gtfs_hub import async_setup_entry, async_unload_entry
+    from custom_components.gtfs_hub.client import APIError, StopSelectionError
+    from custom_components.gtfs_hub.diagnostics import async_get_config_entry_diagnostics
+    from custom_components.gtfs_hub.sensor import DeparturesSensor
+    from custom_components.gtfs_hub.switch import ContinuousUpdatesSwitch
+
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        hass.config_entries = config_entries.ConfigEntries(hass, {})
+        await ir.async_load(hass)
+        await dr.async_load(hass)
+        await er.async_load(hass)
+        data = {"stop_name": "Nebovidy, u kostela", "stop_id": "U15118N1863", "line": "501",
+                "direction": "Brno", "limit": 7, "realtime": False, "continuous_updates": False}
+        entry = config_entries.ConfigEntry(
+            version=2, minor_version=1, title="JMK", domain="gtfs_hub", source="user",
+            data={"base_url": "http://source.test", "source_id": "idsjmk", "instance_id": "source"},
+            unique_id="source", discovery_keys=MappingProxyType({}), options={},
+            subentries_data=[{"title": "Tabule", "unique_id": "original", "subentry_type": "board",
+                              "data": data}],
+        )
+        hass.config_entries._entries[entry.entry_id] = entry
+        sub, = entry.subentries.values()
+        sub_id = sub.subentry_id
+
+        def register(identifiers, sensor_id, switch_id):
+            device = dr.async_get(hass).async_get_or_create(
+                config_entry_id=entry.entry_id, config_subentry_id=sub_id, identifiers=identifiers,
+            )
+            entities = [er.async_get(hass).async_get_or_create(
+                domain, "gtfs_hub", uid, config_entry=entry, config_subentry_id=sub_id,
+                device_id=device.id, suggested_object_id="moje_tabule",
+            ) for domain, uid in (("sensor", sensor_id), ("switch", switch_id))]
+            return [(e.entity_id, e.unique_id, e.device_id, e.config_subentry_id) for e in entities]
+
+        previous = register({("gtfs_hub", "original")}, "original_departures", "original_continuous_updates")
+        with patch("custom_components.gtfs_hub.async_get_clientsession"), \
+             patch("custom_components.gtfs_hub.Client") as clients, \
+             patch.object(hass.config_entries, "async_forward_entry_setups", new=AsyncMock()), \
+             patch.object(hass.config_entries, "async_unload_platforms", new=AsyncMock(return_value=True)), \
+             patch.object(hass.config_entries, "async_reload", new=AsyncMock()) as reload:
+            client = clients.return_value
+            client.statistics = AsyncMock(return_value={})
+            client.get = AsyncMock(return_value={"instance_id": "source", "stop_identities": {"revision": 7}})
+            client.resolve_board = AsyncMock(return_value="sk_group")
+            client.departures = AsyncMock(return_value={
+                "stop": {"stop_key": "sk_group", "id": "U15118N1866", "name": data["stop_name"]},
+                "generated_at": "now", "departures": [],
+            })
+            assert await async_setup_entry(hass, entry)
+            client.resolve_board.assert_awaited_once_with(data, "source")
+            client.departures.assert_not_awaited()
+            board = hass.data["gtfs_hub"][entry.entry_id]["boards"][sub_id]
+            assert sub.data == {**data, "stop_key": "sk_group"}
+            assert sub.unique_id == "original" and entry.subentries[sub_id] is sub
+            sensor = DeparturesSensor(board, entry, sub)
+            switch = ContinuousUpdatesSwitch(board, entry)
+            assert register(sensor.device_info["identifiers"], sensor.unique_id, switch.unique_id) == previous
+            assert len(er.async_get(hass).entities) == 2 and len(dr.async_get(hass).devices) == 1
+            await board.async_manual_refresh()
+            client.departures.assert_awaited_once_with("sk_group", sub.data)
+            assert sensor.extra_state_attributes["stop_key"] == "sk_group"
+            assert sensor.extra_state_attributes["stop_id"] == "U15118N1866"
+            diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+            assert diagnostics["latest_import"]["revision"] == 7
+            assert diagnostics["boards"][0]["has_stop_key"]
+            assert "Nebovidy" not in str(diagnostics) and "source.test" not in str(diagnostics)
+            client.departures.side_effect = StopSelectionError("merged")
+            await board.async_manual_refresh()
+            assert not sensor.available and client.departures.call_args.args[0] == "sk_group"
+            issue = ir.async_get(hass).async_get_issue("gtfs_hub", "stop_selection_" + sub_id)
+            assert issue.translation_placeholders["reason"] == "merged"
+            client.departures.side_effect = APIError("temporarily unavailable")
+            await board.async_manual_refresh()
+            assert not sensor.available
+            client.departures.side_effect = None
+            await board.async_manual_refresh()
+            assert ir.async_get(hass).async_get_issue("gtfs_hub", "stop_selection_" + sub_id) is None
+            reload.assert_not_awaited()
+
+            flow = BoardSubentryFlow()
+            flow.hass = hass
+            flow.context = {"source": "reconfigure"}
+            with patch.object(flow, "_get_entry", return_value=entry), \
+                 patch.object(flow, "_get_reconfigure_subentry", return_value=sub), \
+                 patch("custom_components.gtfs_hub.config_flow.async_get_clientsession"), \
+                 patch("custom_components.gtfs_hub.config_flow.Client") as search_client:
+                c = search_client.return_value
+                c.get = AsyncMock(side_effect=[
+                    {"stops": [{"id": "new", "stop_key": "sk_new", "name": "Jinde"}]},
+                    {"name": "Jinde", "id": "new", "stop_key": "sk_new",
+                     "platforms": [{"id": "Z2", "stop_key": "sk_platform", "platform": "2"}],
+                     "lines": ["501"], "directions": ["Brno"]},
+                ])
+                c.departures = AsyncMock()
+                search = await flow.async_step_reconfigure({
+                    "change_stop": True, "limit": 15, "realtime": False,
+                })
+                assert search["data_schema"]({}) == {"query": data["stop_name"]}
+                await flow.async_step_search({"query": "Jinde"})
+                assert list(flow.stops) == ["sk_new"]
+                form = await flow.async_step_stop({"stop_id": "sk_new"})
+                assert c.get.call_args.args[0] == "stops/sk_new"
+                selected = form["data_schema"]({"platform": "sk_platform"})
+                assert selected["line"] == "501" and selected["direction"] == "Brno"
+                result = await flow.async_step_board(selected)
+                assert result["reason"] == "reconfigure_successful"
+                assert c.departures.call_args.args[0] == "sk_platform"
+            await hass.async_block_till_done()
+            reload.assert_awaited_once_with(entry.entry_id)
+            assert sub.data == {**data, "stop_name": "Jinde", "stop_id": "Z2",
+                                "stop_key": "sk_platform", "limit": 15}
+            assert len(entry.subentries) == 1 and sub.subentry_id == sub_id and sub.unique_id == "original"
+            sensor = DeparturesSensor(board, entry, sub)
+            assert register(sensor.device_info["identifiers"], sensor.unique_id, switch.unique_id) == previous
+            assert await async_unload_entry(hass, entry)
+        await hass.async_stop()
+    asyncio.run(run())
+
+
+def test_stable_board_creation_and_duplicate_after_renumbering():
+    async def run():
+        flow = BoardSubentryFlow()
+        flow.context = {"source": "user"}
+        flow.settings = {"instance_id": "source"}
+        flow.client = AsyncMock()
+        form_data = {"line": "501", "direction": ALL_VALUES, "platform": ALL_VALUES, "limit": 7}
+        entry = SimpleNamespace(subentries={})
+        with patch.object(flow, "_get_entry", return_value=entry):
+            flow.client.get.return_value = {"instance_id": "other"}
+            result = await flow.async_step_stop({"stop_id": "sk_group"})
+            assert result["reason"] == "wrong_source"
+            flow.client.get.return_value = {
+                "instance_id": "source", "id": "U15118N1866", "stop_key": "sk_group",
+                "name": "Nebovidy", "platforms": [], "lines": ["501"], "directions": [],
+            }
+            await flow.async_step_stop({"stop_id": "sk_group"})
+            created = await flow.async_step_board(form_data)
+            assert created["data"]["stop_id"] == "U15118N1866"
+            assert created["data"]["stop_key"] == "sk_group"
+            assert flow.client.departures.call_args.args[0] == "sk_group"
+            saved = {**created["data"], "stop_id": "U15118N1863"}
+            entry.subentries["existing"] = SimpleNamespace(data=saved, subentry_type="board")
+            assert (await flow.async_step_board(form_data))["reason"] == "already_configured"
+            saved.pop("stop_key")
+            flow.client.resolve_board.return_value = "sk_group"
+            assert (await flow.async_step_board(form_data))["reason"] == "already_configured"
+            flow.client.resolve_board.assert_awaited_once_with(saved, "source")
+    asyncio.run(run())
+
+
+def test_client_migrates_only_verified_references_and_recognizes_old_server():
+    from custom_components.gtfs_hub.client import Client, StopSelectionError
+
+    async def run():
+        session = Mock()
+        response = AsyncMock()
+        session.request.return_value.__aenter__ = AsyncMock(return_value=response)
+        session.request.return_value.__aexit__ = AsyncMock(return_value=False)
+        client = Client(session, "http://example.test", "idsjmk")
+        data = {"stop_id": "old", "stop_name": "Nebovidy"}
+        response.status = 404
+        response.json.return_value = {"detail": "Not Found"}
+        assert await client.resolve_board(data, "source") is None
+        for status, code in ((404, "unknown"), (409, "reused"), (410, "retired")):
+            response.status = status
+            response.json.return_value = {"code": code}
+            with pytest.raises(StopSelectionError, match=code):
+                await client.resolve_board(data, "source")
+        response.status = 200
+        response.json.return_value = {"instance_id": "source", "stop_key": "sk_verified"}
+        with pytest.raises(StopSelectionError, match="wrong_source"):
+            await client.resolve_board(data, "other")
+        assert await client.resolve_board(data, "source") == "sk_verified"
+        assert session.request.call_args.kwargs["params"] == {"stop_id": "old", "name": "Nebovidy"}
+        response.json.return_value = {"departures": [], "generated_at": "now", "stop": {"stop_key": "other"}}
+        with pytest.raises(StopSelectionError):
+            await client.departures("sk_verified", {"stop_key": "sk_verified"})
+    asyncio.run(run())
+
+
+def test_migration_retries_safely_after_failed_or_ambiguous_lookup(tmp_path):
+    from homeassistant.core import HomeAssistant
+
+    from custom_components.gtfs_hub.client import APIError, StopSelectionError
+    from custom_components.gtfs_hub.coordinator import BoardCoordinator
+
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        hass.config_entries = Mock()
+        sub = SimpleNamespace(subentry_id="b", title="Board", data={"stop_id": "old", "stop_name": "Stop"})
+        entry = Mock(pref_disable_polling=False, data={"instance_id": "source"}, subentries={"b": sub})
+        client = AsyncMock()
+        client.resolve_board.side_effect = [APIError("offline"), StopSelectionError("reused"), "sk_ok"]
+        client.departures.return_value = {"departures": []}
+        board = BoardCoordinator(hass, entry, sub, client)
+        for _ in range(2):
+            await board.async_manual_refresh()
+            assert not board.last_update_success
+            client.departures.assert_not_awaited()
+            hass.config_entries.async_update_subentry.assert_not_called()
+        assert board.selection_error == "reused"
+        await board.async_manual_refresh()
+        client.departures.assert_awaited_once_with("sk_ok", sub.data)
+        assert board.last_update_success and board.selection_error is None
+        hass.config_entries.async_update_subentry.assert_called_once_with(
+            entry, sub, data={**sub.data, "stop_key": "sk_ok"},
+        )
+        await board.async_shutdown()
+        await hass.async_stop()
+    asyncio.run(run())

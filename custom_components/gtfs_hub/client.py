@@ -9,6 +9,14 @@ class APIError(Exception):
     """Invalid or unavailable GTFS Hub CZ/SK API."""
 
 
+class StopSelectionError(APIError):
+    """The hub could not identify the selected stop safely."""
+
+
+class LegacyAPI(APIError):
+    """A pre-0.4 server does not expose the resolver."""
+
+
 def normalize_url(value):
     url = urlsplit(value.strip())
     if (
@@ -57,14 +65,34 @@ class Client:
                 json=payload,
                 timeout=aiohttp.ClientTimeout(total=15),
             ) as response:
-                if response.status != 200:
-                    raise APIError(f"HTTP {response.status}")
                 result = await response.json()
                 if not isinstance(result, dict):
                     raise APIError("Invalid response")
+                if response.status in (404, 409, 410) and result.get("code"):
+                    raise StopSelectionError(result["code"])
+                if (response.status == 404 and result.get("detail") == "Not Found"
+                        and path.endswith("/stop-identities/resolve")):
+                    raise LegacyAPI()
+                if response.status != 200:
+                    raise APIError(f"HTTP {response.status}")
                 return result
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
             raise APIError("API unavailable") from exc
+
+    async def resolve_board(self, data, instance_id):
+        params = {"stop_id": data["stop_id"]}
+        if data.get("stop_name"):
+            params["name"] = data["stop_name"]
+        try:
+            result = await self.get("stop-identities/resolve", params)
+        except LegacyAPI:
+            return None
+        if not instance_id or result.get("instance_id") != instance_id:
+            raise StopSelectionError("wrong_source")
+        key = result.get("stop_key")
+        if not isinstance(key, str) or not key:
+            raise APIError("Invalid stop key")
+        return key
 
     async def departures(self, stop_id, options):
         params = {
@@ -77,6 +105,8 @@ class Client:
         result = await self.get(f"stops/{quote(stop_id, safe='')}/departures", params)
         if not isinstance(result.get("departures"), list) or "generated_at" not in result:
             raise APIError("Invalid departure response")
+        if options.get("stop_key") and result.get("stop", {}).get("stop_key") != options["stop_key"]:
+            raise StopSelectionError("ambiguous")
         return result
 
     async def statistics(self):

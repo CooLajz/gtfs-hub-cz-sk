@@ -54,9 +54,15 @@ async def async_setup_entry(hass, entry):
         board_coordinator = BoardCoordinator(hass, entry, subentry, client)
         if board_coordinator.continuous:
             await board_coordinator.async_refresh()
+        elif not subentry.data.get("stop_key"):
+            try:
+                await board_coordinator.async_stop_reference()
+            except APIError as exc:
+                # Retry on next use without waking the board or requesting realtime data.
+                _LOGGER.debug("Tabuli %s zatím nelze převést (%s)", subentry.title, exc)
         boards[subentry.subentry_id] = board_coordinator
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
-        "statistics": statistics, "boards": boards,
+        "statistics": statistics, "boards": boards, "client": client,
         "source_settings": dict(entry.data),
         "board_settings": {key: dict(board.subentry.data) for key, board in boards.items()},
     }
@@ -68,17 +74,22 @@ async def async_setup_entry(hass, entry):
 async def async_reload_entry(hass, entry):
     runtime = hass.data.get(DOMAIN, {}).get(entry.entry_id)
     settings = {key: dict(s.data) for key, s in entry.subentries.items() if s.subentry_type == "board"}
-    def without_mode(data):
-        return {k: v for k, v in data.items() if k != "continuous_updates"}
+
+    def same_board(key, data):
+        previous = runtime["board_settings"][key]
+        ignored = {"continuous_updates"}
+        if not previous.get("stop_key") and not runtime["boards"][key].selection_error:
+            ignored.add("stop_key")
+        return all(data.get(k) == previous.get(k) for k in (data.keys() | previous.keys()) - ignored)
+
     if (
         runtime and runtime["source_settings"] == dict(entry.data)
-        and settings != runtime["board_settings"]
         and settings.keys() == runtime["board_settings"].keys()
-        and all(without_mode(data) == without_mode(runtime["board_settings"][key])
-                for key, data in settings.items())
+        and all(same_board(key, data) for key, data in settings.items())
     ):
         for key, data in settings.items():
-            runtime["boards"][key].set_continuous(data.get("continuous_updates", False))
+            if runtime["boards"][key].continuous != data.get("continuous_updates", False):
+                runtime["boards"][key].set_continuous(data.get("continuous_updates", False))
         runtime["board_settings"] = settings
         return
     await hass.config_entries.async_reload(entry.entry_id)

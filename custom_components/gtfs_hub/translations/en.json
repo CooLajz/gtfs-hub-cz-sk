@@ -68,7 +68,8 @@
           "title": "Board settings",
           "data": {
             "limit": "Departure count",
-            "realtime": "Use realtime data (delays and alerts)"
+            "realtime": "Use realtime data (delays and alerts)",
+            "change_stop": "Change stop, platform or filters"
           },
           "description": "When disabled, only the timetable is used and this board does not request realtime downloads. This applies to its sensor and all linked cards."
         },
@@ -83,11 +84,15 @@
         "cannot_connect": "Cannot connect or invalid response.",
         "invalid_url": "Enter an HTTP(S) URL without credentials.",
         "not_ready": "The server is importing timetables. Try again shortly.",
-        "no_stops": "No stops found."
+        "no_stops": "No stops found.",
+        "stop_selection": "The stop can no longer be identified safely. Search for it again."
       },
       "abort": {
         "already_configured": "This board is already configured.",
-        "reconfigure_successful": "Board settings saved."
+        "reconfigure_successful": "Board settings saved.",
+        "upgrade_server": "Update the server to version 0.4.0 or later before changing the stop.",
+        "wrong_source": "This address belongs to a different server instance. Check the connection before changing the board.",
+        "cannot_connect": "Cannot connect or invalid response."
       },
       "entry_type": "Departure board",
       "initiate_flow": {
@@ -156,6 +161,12 @@
       "continuous_updates": {
         "name": "Continuous updates"
       }
+    }
+  },
+  "issues": {
+    "stop_selection": {
+      "title": "Check the stop for board {board}",
+      "description": "The server cannot safely identify this stop ({reason}). Check the data source in GTFS Hub CZ/SK settings. Reconfigure the existing board and select Change stop, platform or filters. Choose the stop and confirm the filters. Keep the existing board."
     }
   }
 }

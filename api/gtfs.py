@@ -16,15 +16,17 @@ from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
-from threading import RLock
+from tempfile import TemporaryDirectory
+from threading import Lock, RLock
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+from . import stop_identity
 from .alerts import select_alerts
 from .transport import transport_mode
 
 TZ = ZoneInfo("Europe/Prague")
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 STOP_GROUP_PREFIX = "hub-station-"
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 HISTORY_PATTERN = "schedule-history-*.sqlite3"
@@ -84,20 +86,71 @@ class Timetable:
         self.group_by_stop_code = group_by_stop_code
         self._needs_reimport = False
         self._lock = RLock()
+        self._writer = Lock()
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
         self.path = self.directory / "schedule.sqlite3"
         if self.path.exists():
             try:
-                with closing(self.open_database(self.path)) as db:
-                    row = db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
-                    version = json.loads(row[0]) if row else None
-                    if version not in (2, SCHEMA_VERSION):
-                        raise ValueError("Nepodporovaný formát uloženého jízdního řádu")
-                    # Rebuild the version-2 cache through the normal atomic GTFS import.
-                    self._needs_reimport = version != SCHEMA_VERSION
+                self._upgrade_schedules()
             except (sqlite3.DatabaseError, json.JSONDecodeError) as exc:
                 raise ValueError("Neplatný formát uloženého jízdního řádu") from exc
+
+    def _upgrade_schedules(self):
+        # Validate all files before writing. Upgrade history first so a restart can resume.
+        files = []
+        for path in (*self.directory.glob(HISTORY_PATTERN), self.path):
+            with closing(self.open_database(path)) as db:
+                meta = self.read_metadata(db)
+                version = meta.get("schema_version")
+                if version == 2 and path == self.path:
+                    self._needs_reimport = True
+                    return
+                if version not in (3, SCHEMA_VERSION):
+                    raise ValueError("Nepodporovaný formát uloženého jízdního řádu")
+                if version == SCHEMA_VERSION:
+                    summary = meta.get("stop_identities") or {}
+                    revision = db.execute("SELECT MAX(revision) FROM stop_imports").fetchone()[0]
+                    if (not revision or revision != summary.get("revision") or db.execute(
+                        "SELECT 1 FROM stops s LEFT JOIN stop_keys k ON k.stop_id=s.id "
+                        "WHERE k.stop_key IS NULL OR NOT EXISTS "
+                        "(SELECT 1 FROM stop_changes c WHERE c.stop_key=k.stop_key AND c.stop_id=s.id) "
+                        "LIMIT 1"
+                    ).fetchone()):
+                        raise ValueError("Neúplná historie identifikátorů zastávek")
+                files.append((path, meta))
+        files.sort(key=lambda item: (item[0] == self.path, item[1]["imported_at"]))
+        previous = None
+        for path, meta in files:
+            if meta["schema_version"] == 3:
+                stage = self.directory / f"schedule-{uuid.uuid4().hex}.tmp"
+                try:
+                    with ExitStack() as stack:
+                        original = stack.enter_context(closing(self.open_database(path)))
+                        db = stack.enter_context(closing(sqlite3.connect(stage)))
+                        original.backup(db)
+                        base = None
+                        history = self.directory / "stop-history.zip"
+                        if previous:
+                            base = stack.enter_context(closing(self.open_database(previous)))
+                        elif history.is_file():
+                            # Explicit migration input only. Never publish its service calendar.
+                            folder = stack.enter_context(TemporaryDirectory(dir=self.directory))
+                            archived = Timetable(folder, self.tz, group_by_stop_code=self.group_by_stop_code)
+                            archived.import_zip(history)
+                            if archived.metadata()["valid_from"] > meta["valid_from"]:
+                                raise ValueError("stop-history.zip musí obsahovat starší jízdní řád")
+                            base = stack.enter_context(closing(self.open_database(archived.path)))
+                            stop_identity.check_archive(base, db)
+                        stop_identity.build_identities(db, meta, base, base)
+                        meta["schema_version"] = SCHEMA_VERSION
+                        db.executemany("INSERT OR REPLACE INTO meta VALUES (?,?)",
+                                       ((k, json.dumps(v)) for k, v in meta.items()))
+                        db.commit()
+                    os.replace(stage, path)
+                finally:
+                    stage.unlink(missing_ok=True)
+            previous = path
 
     @property
     def ready(self):
@@ -140,6 +193,62 @@ class Timetable:
         with self.snapshots() as snapshots:
             yield self.snapshot_for_day(snapshots, day or datetime.now(self.tz).date()).db
 
+    def _ledger(self, snapshots):
+        # The last accepted download includes all prior aliases, even before its first service day.
+        return next(s.db for s in snapshots if s.path == self.path)
+
+    def _active_stop(self, snapshots, reference, when, expected_name=None):
+        when = when or datetime.now(self.tz)
+        current = self.snapshot_for_day(snapshots, when)
+        ledger = self._ledger(snapshots)
+        try:
+            return current.db, stop_identity.resolve(ledger, current.db, reference, expected_name)
+        except stop_identity.StopIdentityError as exc:
+            # A removed stop can still have a scheduled 25:xx departure from yesterday.
+            # Never extend a disputed alias or substitute the new group's departures.
+            if exc.code != "retired" or not isinstance(when, datetime):
+                raise
+            for days in range(1, 4):  # GTFS hours up to 71 and local clock changes
+                day = when.date() - timedelta(days=days)
+                previous = self.snapshot_for_day(snapshots, day)
+                elapsed = when.timestamp() - service_epoch(day, self.tz)
+                if previous is current or previous.meta["max_time"] < elapsed:
+                    continue
+                try:
+                    stop = stop_identity.resolve(ledger, previous.db, reference, expected_name)
+                except stop_identity.StopIdentityError:
+                    continue
+                active = self.active_services(previous, day)
+                ids = self.stop_ids(previous.db, stop["id"])
+                marks = ",".join("?" for _ in ids)
+                services = previous.db.execute(
+                    f"""SELECT t.service_id FROM times st JOIN trips t ON t.id=st.trip_id
+                        WHERE st.stop_id IN ({marks}) AND st.pickup<>1 AND st.departure>=?
+                        AND EXISTS (SELECT 1 FROM times x WHERE x.trip_id=st.trip_id AND x.seq>st.seq)""",
+                    [*ids, elapsed],
+                )
+                if any(service[0] in active for service in services):
+                    return previous.db, stop
+            raise
+
+    def resolve_stop(self, reference, day=None, expected_name=None):
+        with self.snapshots() as snapshots:
+            return self._active_stop(snapshots, reference, day, expected_name)[1]
+
+    def identity_changes(self, revision, kind, stop_key, stop_id, offset, limit):
+        with self.snapshots() as snapshots:
+            return stop_identity.diagnostics(
+                self._ledger(snapshots), revision, kind, stop_key, stop_id, offset, limit,
+            )
+
+    def schedule_status(self, day):
+        if not self.ready:
+            return {}, None
+        with self.snapshots() as snapshots:
+            current = self.snapshot_for_day(snapshots, day)
+            latest = next(s for s in snapshots if s.path == self.path)
+            return current.meta, latest.meta["stop_identities"]
+
     def metadata(self, day=None):
         with self._lock:
             if not self.ready:
@@ -158,7 +267,7 @@ class Timetable:
 
     def prune_history(self, now=None):
         now = now or datetime.now(self.tz)
-        with self._lock:
+        with self._writer, self._lock:
             if not self.ready:
                 return
             with self.snapshots() as snapshots:
@@ -205,6 +314,10 @@ class Timetable:
                                ((group_id, stop["stop_id"]) for stop in members))
 
     def import_zip(self, archive):
+        with self._writer:
+            return self._import_zip(archive)
+
+    def _import_zip(self, archive):
         digest = hashlib.sha256(Path(archive).read_bytes()).hexdigest()
         if self.download_identity() == digest:
             return False
@@ -348,13 +461,16 @@ class Timetable:
                 }
                 if self.group_by_stop_code:
                     meta["group_by_stop_code"] = True
+                if self.ready:
+                    with self.snapshots() as snapshots:
+                        base = self.snapshot_for_day(snapshots, first_day).db
+                        stop_identity.build_identities(db, meta, base, self._ledger(snapshots))
+                else:
+                    stop_identity.build_identities(db, meta)
                 db.executemany("INSERT INTO meta VALUES (?,?)", ((k, json.dumps(v)) for k, v in meta.items()))
                 db.commit()
             with self._lock:
                 previous = self.metadata()
-                if (previous.get("sha256") == digest and
-                        previous.get("group_by_stop_code", False) == self.group_by_stop_code):
-                    return False
                 history = None
                 if previous and previous["valid_from"] != valid_from:
                     # Preserve the old inode before publishing the replacement.
@@ -383,16 +499,17 @@ class Timetable:
         Timetable.stop(db, stop_id)
         return [stop_id] + [r[0] for r in db.execute("SELECT id FROM stops WHERE parent=?", (stop_id,))]
 
-    def search(self, query, limit=20):
+    def search(self, query, limit=20, day=None):
         # Literal substring matching, accent-insensitive, grouping platforms under their parent.
-        with self.connect() as db:
+        with self.connect(day) as db:
             return [
                 dict(r)
                 for r in db.execute(
                     """
-                SELECT s.id, s.name, s.lat, s.lon, s.platform, s.kind,
+                SELECT s.id, k.stop_key, s.name, s.lat, s.lon, s.platform, s.kind,
                        (SELECT COUNT(*) FROM stops p WHERE p.parent=s.id) platforms
-                FROM stops s WHERE instr(s.search, ?) > 0 AND (s.parent='' OR s.parent IS NULL)
+                FROM stops s JOIN stop_keys k ON k.stop_id=s.id
+                WHERE instr(s.search, ?) > 0 AND (s.parent='' OR s.parent IS NULL)
                 ORDER BY CASE WHEN s.search=? THEN 0 WHEN s.kind=1 THEN 1 ELSE 2 END, s.name LIMIT ?
             """,
                     (folded(query), folded(query), limit),
@@ -410,12 +527,6 @@ class Timetable:
                 "SELECT 1 FROM trips WHERE route_id=? AND (?='*' OR direction=?) LIMIT 1",
                 (s.route_id, s.direction, s.direction),
             ).fetchone() is not None for snapshot in snapshots for s in selections)
-
-    def validate_stop(self, stop_id):
-        with self.snapshots() as snapshots:
-            if not any(s.db.execute("SELECT 1 FROM stops WHERE id=?", (stop_id,)).fetchone()
-                       for s in snapshots):
-                raise KeyError(stop_id)
 
     @staticmethod
     def add_platform_labels(db, stop_id, platforms):
@@ -447,13 +558,21 @@ class Timetable:
             if (label := platform.get("label")) and labels[label] > 1:
                 platform["label"] = f"{label} · {platform['id']}"
 
-    def detail(self, stop_id):
-        with self.connect() as db:
+    def detail(self, stop_id, day=None):
+        with self.snapshots() as snapshots:
+            db, resolved = self._active_stop(snapshots, stop_id, day)
+            stop_id = resolved["id"]
             stop = self.stop(db, stop_id)
+            stop["stop_key"] = resolved["stop_key"]
+            if stop["parent"]:
+                stop["parent_key"] = db.execute(
+                    "SELECT stop_key FROM stop_keys WHERE stop_id=?", (stop["parent"],)
+                ).fetchone()[0]
             stop["platforms"] = [
                 dict(r)
                 for r in db.execute(
-                    "SELECT id,name,platform FROM stops WHERE parent=? ORDER BY platform,id", (stop_id,)
+                    "SELECT id,name,platform,stop_key FROM stops JOIN stop_keys ON stop_id=id "
+                    "WHERE parent=? ORDER BY platform,id", (stop_id,)
                 )
             ]
             if self.group_by_stop_code and stop_id.startswith(STOP_GROUP_PREFIX):
@@ -508,10 +627,11 @@ class Timetable:
             dict(r)
             for r in db.execute(
                 """
-            SELECT st.*,s.name,s.lat,s.lon,s.platform,s.normalized,
+            SELECT st.*,s.name,s.lat,s.lon,s.platform,s.normalized,k.stop_key,
                 COALESCE(NULLIF(st.stop_headsign,''),t.headsign) AS destination FROM times st
             JOIN trips t ON t.id=st.trip_id
-            JOIN stops s ON s.id=st.stop_id WHERE st.trip_id=? ORDER BY st.seq""",
+            JOIN stops s ON s.id=st.stop_id JOIN stop_keys k ON k.stop_id=s.id
+            WHERE st.trip_id=? ORDER BY st.seq""",
                 (trip_id,),
             )
         ]
@@ -542,36 +662,50 @@ class Timetable:
             }
 
     def board_alerts(self, stop_id, realtime, now, line=None, direction=None):
+        with self.snapshots() as snapshots:
+            db, stop = self._active_stop(snapshots, stop_id, now.astimezone(self.tz))
+            return self._alerts(db, stop["id"], realtime, now, line, direction)
+
+    def _alerts(self, db, stop_id, realtime, now, line, direction):
         snapshot = realtime.snapshot
         stale = not realtime.fresh(snapshot.timestamp, now.timestamp())
         result = {"alerts": [], "alerts_stale": stale,
                   "alerts_updated_at": iso(snapshot.timestamp, self.tz) if snapshot.timestamp else None}
         if stale or not snapshot.alerts:
             return result
-        with self.connect(now.astimezone(self.tz).date()) as db:
-            try:
-                ids = self.stop_ids(db, stop_id)
-            except KeyError:
-                return result
-            marks = ",".join("?" for _ in ids)
-            sql = f"""SELECT DISTINCT t.id trip_id,t.route_id,t.direction,r.line,r.type,
-                s.id stop_id,s.parent FROM times st JOIN trips t ON t.id=st.trip_id
-                JOIN routes r ON r.id=t.route_id JOIN stops s ON s.id=st.stop_id
-                WHERE st.stop_id IN ({marks}) AND st.pickup<>1"""
-            args = list(ids)
-            if line:
-                sql += " AND r.line=?"
-                args.append(line)
-            if direction:
-                sql += " AND COALESCE(NULLIF(st.stop_headsign,''),t.headsign)=?"
-                args.append(direction)
-            contexts = [dict(r) for r in db.execute(sql, args)]
-            routes = db.execute("SELECT id,line FROM routes").fetchall()
-            result["alerts"] = select_alerts(snapshot.alerts, contexts, routes, now.timestamp())
+        ids = self.stop_ids(db, stop_id)
+        marks = ",".join("?" for _ in ids)
+        sql = f"""SELECT DISTINCT t.id trip_id,t.route_id,t.direction,r.line,r.type,
+            s.id stop_id,s.parent FROM times st JOIN trips t ON t.id=st.trip_id
+            JOIN routes r ON r.id=t.route_id JOIN stops s ON s.id=st.stop_id
+            WHERE st.stop_id IN ({marks}) AND st.pickup<>1"""
+        args = list(ids)
+        if line:
+            sql += " AND r.line=?"
+            args.append(line)
+        if direction:
+            sql += " AND COALESCE(NULLIF(st.stop_headsign,''),t.headsign)=?"
+            args.append(direction)
+        contexts = [dict(r) for r in db.execute(sql, args)]
+        routes = db.execute("SELECT id,line FROM routes").fetchall()
+        result["alerts"] = select_alerts(snapshot.alerts, contexts, routes, now.timestamp())
+        for alert in result["alerts"]:
+            entities = []
+            for selector in alert["affected_entities"]:
+                entity = dict(selector)
+                if "stop_id" in entity:
+                    key = db.execute(
+                        "SELECT stop_key FROM stop_keys WHERE stop_id=?", (entity["stop_id"],)
+                    ).fetchone()
+                    if key:
+                        entity["stop_key"] = key[0]
+                entities.append(entity)
+            alert["affected_entities"] = entities
         return result
 
     def departures(
-        self, stop_id, realtime, now, limit=10, horizon=1440, line=None, direction=None, previous_limit=0
+        self, stop_id, realtime, now, limit=10, horizon=1440, line=None, direction=None, previous_limit=0,
+        *, include_alerts=False,
     ):
         timestamp = now.timestamp()
         end = timestamp + horizon * 60
@@ -582,7 +716,10 @@ class Timetable:
             max_time = max(s.meta["max_time"] for s in snapshots)
             first_day = datetime.fromtimestamp(start, self.tz).date() - timedelta(days=max_time // 86400 + 1)
             last_day = datetime.fromtimestamp(end, self.tz).date()
-            today = self.snapshot_for_day(snapshots, now.astimezone(self.tz).date())
+            selected_db, stop = self._active_stop(snapshots, stop_id, now.astimezone(self.tz))
+            alerts = {}
+            if include_alerts:
+                alerts = self._alerts(selected_db, stop["id"], realtime, now, line, direction)
             realtime_trips = {k[0] for k in realtime.snapshot.vehicles} | {
                 k[0] for k in realtime.snapshot.updates
             }
@@ -591,9 +728,11 @@ class Timetable:
                 snapshot = self.snapshot_for_day(snapshots, day)
                 db = snapshot.db
                 if snapshot.path not in stops:
-                    stop = db.execute("SELECT id,name FROM stops WHERE id=?", (stop_id,)).fetchone()
-                    stops[snapshot.path] = (stop, self.stop_ids(db, stop_id) if stop else [])
-                stop, ids = stops[snapshot.path]
+                    local = db.execute(
+                        "SELECT stop_id FROM stop_keys WHERE stop_key=?", (stop["stop_key"],)
+                    ).fetchone()
+                    stops[snapshot.path] = self.stop_ids(db, local[0]) if local else []
+                ids = stops[snapshot.path]
                 active = self.active_services(snapshot, day) if ids else set()
                 if not active:
                     continue
@@ -605,9 +744,10 @@ class Timetable:
                 hi = int(end - origin + DEPARTURE_LOOKBACK_SECONDS)
                 sql = f"""SELECT st.*, t.service_id,t.direction,t.wheelchair,t.bikes,t.route_id,
                     COALESCE(NULLIF(st.stop_headsign,''),t.headsign) AS destination,
-                    r.line,r.type,s.platform,s.name FROM times st
+                    r.line,r.type,s.platform,s.name,k.stop_key FROM times st
                     JOIN trips t ON t.id=st.trip_id JOIN routes r ON r.id=t.route_id
-                    JOIN stops s ON s.id=st.stop_id WHERE st.stop_id IN ({marks})
+                    JOIN stops s ON s.id=st.stop_id JOIN stop_keys k ON k.stop_id=s.id
+                    WHERE st.stop_id IN ({marks})
                     AND st.departure BETWEEN ? AND ? AND st.pickup<>1
                     AND EXISTS (SELECT 1 FROM times later
                         WHERE later.trip_id=st.trip_id AND later.seq>st.seq)"""
@@ -637,6 +777,7 @@ class Timetable:
                             "trip_id": trip_id,
                             "service_date": service_date,
                             "stop_id": row["stop_id"],
+                            "stop_key": row["stop_key"],
                             "stop_sequence": row["seq"],
                             "line": row["line"],
                             "route_type": row["type"],
@@ -663,11 +804,6 @@ class Timetable:
                             "bikes_allowed": {0: None, 1: True, 2: False}.get(row["bikes"]),
                         }
                     )
-            stop = stops[today.path][0]
-            if stop is None:
-                stop = next((stop for stop, _ in reversed(stops.values()) if stop is not None), None)
-            if stop is None:
-                raise KeyError(stop_id)
         output.sort(
             key=lambda r: (datetime.fromisoformat(r["departure_time"]).timestamp(), r["line"], r["trip_id"])
         )
@@ -688,7 +824,8 @@ class Timetable:
             )
             row["has_vehicle_position"] = any(v["position"] and not v["stale"] for v in vehicles)
         return {
-            "stop": {"id": stop["id"], "name": stop["name"]},
+            **alerts,
+            "stop": {"id": stop["id"], "name": stop["name"], "stop_key": stop["stop_key"]},
             "generated_at": iso(timestamp, self.tz),
             "timezone": self.tz.key,
             "departures": upcoming,

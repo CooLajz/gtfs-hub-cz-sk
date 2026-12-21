@@ -59,6 +59,7 @@ class DeparturesSensor(CoordinatorEntity, SensorEntity):
         data = self.coordinator.data
         metadata = {
             "stop_id": self.subentry.data["stop_id"],
+            "stop_key": self.subentry.data.get("stop_key"),
             "stop_name": self.subentry.data.get("stop_name", self.subentry.title),
             "refresh_mode": "continuous" if self.coordinator.continuous else "visible",
             "refresh_active": self.coordinator.active,
@@ -66,6 +67,9 @@ class DeparturesSensor(CoordinatorEntity, SensorEntity):
         }
         if data is None:
             return {**metadata, "departures": []}
+        name = data["stop"]["name"]
+        if not data["stop"].get("stop_key") or metadata["stop_name"].startswith(name + " · "):
+            name = metadata["stop_name"]
         return {
             **metadata,
             "departures": data["departures"],
@@ -77,7 +81,8 @@ class DeparturesSensor(CoordinatorEntity, SensorEntity):
             "generated_at": data["generated_at"],
             "timezone": data.get("timezone", "Europe/Prague"),
             "stop_id": data["stop"]["id"],
-            "stop_name": self.subentry.data.get("stop_name", data["stop"]["name"]),
+            "stop_key": data["stop"].get("stop_key", metadata["stop_key"]),
+            "stop_name": name,
             "realtime_stale": data.get("realtime_stale", True),
         }
 
