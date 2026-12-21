@@ -47,3 +47,15 @@ Pilotní zdroj `olomouc` poskytuje plánované odjezdy tramvají a autobusů DPM
 Podmínky DPMO umožňují zpracování a zobrazování jízdních řádů i v komerčních službách. Každá instance parseru stahuje GTFS přímo od DPMO, ve výchozím nastavení jednou za 24 hodin po zapnutí zdroje. Původní ZIP je mimo distribuci GTFS Hubu.
 
 Souřadnice zastávek odpovídají údajům ve zdrojovém GTFS. Při výběru zastávky u Horky ověřte název, stanoviště a směr odjezdu.
+
+## Prešov (MHD)
+
+- [Katalog města Prešov](https://www.arcgis.com/home/item.html?id=f1033ca6c2f4461d9aba285e1c7cb079)
+- [Oficiální GTFS ZIP](https://www.arcgis.com/sharing/rest/content/items/f1033ca6c2f4461d9aba285e1c7cb079/data)
+- [Licence CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+> Data: Dopravný podnik mesta Prešov, akciová spoločnosť (DPMP), CC BY 4.0. Zpracování: GTFS Hub CZ/SK.
+
+Zdroj `presov` je ve výchozím nastavení vypnutý. Po zapnutí poskytuje plánované odjezdy v pásmu `Europe/Bratislava`. Parser stahuje oficiální ZIP z katalogu města Prešov a ve výchozím nastavení kontroluje aktualizaci jednou za 24 hodin.
+
+V exportu jsou stanoviště samostatně. Pole `parent_station` a `stop_code` jsou prázdná, označení stanoviště poskytuje `platform_code`. Ve výsledcích vyhledávání vyberte například **Železničná stanica · 2**. Každé stanoviště má vlastní stálý klíč `stop_key`.

@@ -14,7 +14,7 @@
 - [Upozornění a výluky](#upozornění-a-výluky)
 - [Veřejné statistiky provozu](#veřejné-statistiky-provozu)
 
-Seznam oblastí získáte přes `GET /api/v1/sources`. U každé oblasti API vrací identifikátor, název, časové pásmo, připravenost, dostupnost realtime a údaje pro uvedení původu dat. V příkladech můžete `idsjmk` zaměnit za `bratislava` nebo `olomouc`, pokud je daný zdroj zapnutý. Například `GET /api/v1/sources/olomouc/stops?query=hlavni%20nadrazi` vyhledá olomoucké hlavní nádraží jako společnou zastávku.
+Seznam oblastí získáte přes `GET /api/v1/sources`. U každé oblasti API vrací identifikátor, název, časové pásmo, připravenost, dostupnost realtime a údaje pro uvedení původu dat. V příkladech můžete `idsjmk` zaměnit za `bratislava`, `olomouc` nebo `presov`, pokud je daný zdroj zapnutý. Například `GET /api/v1/sources/olomouc/stops?query=hlavni%20nadrazi` vyhledá olomoucké hlavní nádraží jako společnou zastávku.
 
 Časy jsou ISO 8601 s posunem časového pásma vybraného zdroje. ID zastávky, linky nebo spoje platí v rámci oblasti. Identifikátory jsou řetězce; nikdy je nepřevádějte na čísla. Chyby mají HTTP stav a JSON `detail`. Při prvním importu vrací datové endpointy 503, ne prázdný jízdní řád.
 
@@ -34,6 +34,8 @@ Seznam oblastí získáte přes `GET /api/v1/sources`. U každé oblasti API vra
 Parametry odjezdů: `realtime` (`true` / `false`, výchozí `true`), `limit` 1–100, `horizon` 1–2880 minut, `line` (například `501`), `direction` (přesný název cíle z detailu zastávky), `previous_limit` 0–10 (výchozí 0). Pro konkrétní stanoviště použijte v URL jeho vlastní `stop_key`. Směry v detailu jsou všechny varianty v platném souboru GTFS, nikoli jen aktuálně jedoucí varianty.
 
 V Bratislavě a Olomouci API seskupuje samostatná stanoviště se společným kódem dopravce. ID společné zastávky získáte z vyhledávání a původní ID jednotlivých stanovišť z jejího detailu. U stanovišť bez označení může detail obsahovat volitelný popisek `label` s příklady linek a směrů.
+
+V Prešově vyhledejte stanoviště přímo přes `GET /api/v1/sources/presov/stops?query=zeleznicna%20stanica`. Pro stanoviště 2 vyberte výsledek s `platform: "2"` a jeho `stop_key` použijte v dotazu na odjezdy.
 
 Základ odpovědi odjezdů je `stop`, `generated_at`, `timezone`, `realtime_enabled` a pole `departures` a `previous_departures`. Schéma každého řádku je popsané v OpenAPI. Pro HA jsou připravená také pole `departure_time_display` a `minutes_until`. Minuty platí k `generated_at`, nejsou běžícími hodinami; klient musí odpověď obnovovat.
 

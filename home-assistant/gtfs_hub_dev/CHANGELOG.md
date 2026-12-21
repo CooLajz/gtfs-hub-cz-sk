@@ -1,7 +1,7 @@
-# 0.4.0-dev71001
+# 0.4.0-dev72001
 
 Vývojové sestavení z větve `develop`.
 
-Zdroj: [commit 7e164c6](https://github.com/CooLajz/gtfs-hub-cz-sk/commit/7e164c6c2df60fc8305d6b1586b678b05cc9bf2f).
+Zdroj: [commit e1cbdea](https://github.com/CooLajz/gtfs-hub-cz-sk/commit/e1cbdea0f29d316b224964ab4ea2a5d074c0a302).
 
 Sestavení prošlo kontrolami API, webu, integrace a kontejnerů na AMD64 a ARM64.

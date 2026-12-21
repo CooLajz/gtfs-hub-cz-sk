@@ -339,7 +339,7 @@ def test_map_trip_geometry_does_not_request_realtime():
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("source_id", ["idsjmk", "bratislava", "future_source"])
+@pytest.mark.parametrize("source_id", ["idsjmk", "bratislava", "presov", "future_source"])
 def test_source_selection_routes_status_and_boards(source_id):
     async def run():
         flow = ConfigFlow()
@@ -385,17 +385,21 @@ def test_platform_search_distinguishes_stops_with_identical_names():
     asyncio.run(run())
 
 
-def test_platform_is_kept_in_board_title():
+@pytest.mark.parametrize("reference, name, platform", [
+    ("2", "Trnavské mýto", "B"), ("sk_platform_2", "Železničná stanica", "2"),
+])
+def test_platform_is_kept_in_board_title(reference, name, platform):
     async def run():
         flow = BoardSubentryFlow()
         flow.context = {"source": "user"}
         flow.client = AsyncMock()
         flow.client.get.return_value = {
-            'name': 'Trnavské mýto', 'platform': 'B', 'platforms': [], 'lines': ['4'], 'directions': [],
+            'name': name, 'platform': platform, 'platforms': [], 'lines': ['14'], 'directions': [],
         }
-        form = await flow.async_step_stop({'stop_id': '2'})
+        form = await flow.async_step_stop({'stop_id': reference})
         assert form['step_id'] == 'board'
-        assert flow.settings['stop_name'] == 'Trnavské mýto · B'
+        flow.client.get.assert_awaited_once_with(f'stops/{reference}')
+        assert flow.settings['stop_name'] == f'{name} · {platform}'
     asyncio.run(run())
 
 

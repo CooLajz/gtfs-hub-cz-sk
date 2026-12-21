@@ -82,7 +82,7 @@ U ručně vytvořených REST senzorů a displejů nahraďte ID v URL stálým kl
 
 Při přechodu z interní verze přidejte připojení znovu, pokud v něm chybí vybraná oblast.
 
-V **Nastavení → Zařízení a služby → Přidat integraci → GTFS Hub CZ/SK** vyberte zapnutou oblast. Pro každou oblast přidejte vlastní připojení. **Bratislavu (MHD)** a **Olomouc (MHD)** povolte v nastavení parseru.
+V **Nastavení → Zařízení a služby → Přidat integraci → GTFS Hub CZ/SK** vyberte zapnutou oblast. Pro každou oblast přidejte vlastní připojení. **Bratislavu (MHD)**, **Olomouc (MHD)** a **Prešov (MHD)** povolte v nastavení parseru. V Prešově vyberte konkrétní stanoviště přímo z výsledků hledání, například **Železničná stanica · 2**.
 
 1. Zadejte adresu serveru, například `http://192.168.1.10:8080`. Pokud používáte webový kontejner, můžete zadat jeho adresu a port; `/api` proxy je jeho součástí.
 2. Vznikne zdroj se statistickými senzory. Pod tímto zdrojem zvolte **Přidat odjezdovou tabuli**.

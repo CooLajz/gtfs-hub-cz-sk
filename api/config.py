@@ -40,6 +40,12 @@ SOURCE_DEFINITIONS = {
         attribution_license="Podmínky DPMO",
         group_by_stop_code=True,
     ),
+    "presov": SourceDefinition(
+        name="Prešov (MHD)", timezone="Europe/Bratislava",
+        gtfs_url="https://www.arcgis.com/sharing/rest/content/items/f1033ca6c2f4461d9aba285e1c7cb079/data",
+        attribution_name="Dopravný podnik mesta Prešov, akciová spoločnosť",
+        attribution_url="https://www.arcgis.com/home/item.html?id=f1033ca6c2f4461d9aba285e1c7cb079",
+    ),
 }
 
 

@@ -1,5 +1,6 @@
 # 0.4.0
 
+- Přibyly plánované odjezdy MHD Prešov z dat Dopravného podniku mesta Prešov. Zdroj povolíte v konfiguraci aplikace. Konkrétní stanoviště vyberete přímo ve výsledcích vyhledávání.
 - Parser uchová i dosavadní jízdní řád, pokud nový začne platit později. Odjezdy včetně nočních spojů vybírá podle provozního dne.
 - Zastávky a stanoviště mají stálé klíče. Při každém importu parser kontroluje změny, uchovává historii ID a zpřístupňuje přehled změn v API a ve webových statistikách.
 - Před aktualizací zálohujte celý datový svazek. Databáze verzí 0.2.0 a 0.3.0 se převedou při prvním spuštění. Pokud již máte jen nový jízdní řád, můžete před převodem dodat starší export stejného zdroje jako `stop-history.zip`.

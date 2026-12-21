@@ -39,6 +39,14 @@
     "olomouc_gtfs_interval_seconds": {
       "name": "MHD Olomouc — obnova jízdních řádů",
       "description": "Zadejte interval v sekundách, nejméně 3600. Výchozí hodnota je 86400 (24 hodin)."
+    },
+    "presov_enabled": {
+      "name": "MHD Prešov — zapnout zdroj",
+      "description": "Zapněte stahování plánovaných odjezdů MHD Prešov."
+    },
+    "presov_gtfs_interval_seconds": {
+      "name": "MHD Prešov — obnova jízdních řádů",
+      "description": "Zadejte interval v sekundách, nejméně 3600. Výchozí hodnota je 86400 (24 hodin)."
     }
   },
   "network": {

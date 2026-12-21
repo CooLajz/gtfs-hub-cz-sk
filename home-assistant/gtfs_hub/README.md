@@ -6,4 +6,4 @@ Po spuštění propojte aplikaci s [integrací GTFS Hub CZ/SK](https://github.co
 
 Podrobný postup a nastavení najdete na kartě **Dokumentace** aplikace.
 
-Zdroje IDS JMK, Bratislava a Olomouc mají vlastní podmínky využití dat. Podrobnosti uvádí [přehled zdrojů](https://github.com/CooLajz/gtfs-hub-cz-sk/blob/main/docs/data-sources.md).
+Zdroje IDS JMK, Bratislava, Olomouc a Prešov mají vlastní podmínky využití dat. Podrobnosti uvádí [přehled zdrojů](https://github.com/CooLajz/gtfs-hub-cz-sk/blob/main/docs/data-sources.md).
