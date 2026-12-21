@@ -11,7 +11,7 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument("--url", default="http://127.0.0.1:8090")
 parser.add_argument("--state", type=Path)
-parser.add_argument("--source", choices=("idsjmk", "bratislava", "olomouc"), default="idsjmk")
+parser.add_argument("--source", choices=("idsjmk", "bratislava", "olomouc", "presov"), default="idsjmk")
 parser.add_argument("--query", default="Nebovidy")
 parser.add_argument("--verify-state", action="store_true")
 parser.add_argument("--api-only", action="store_true")

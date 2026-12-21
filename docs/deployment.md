@@ -76,10 +76,12 @@ Sledujte distribuční větev `main`, aby kontrola Gitu navazovala na publiková
 | `BRATISLAVA_GTFS_INTERVAL_SECONDS` | `86400` | Kontrola jízdních řádů Bratislavy, minimum 3600 s |
 | `OLOMOUC_ENABLED` | `false` | Zapne plánované odjezdy MHD Olomouc |
 | `OLOMOUC_GTFS_INTERVAL_SECONDS` | `86400` | Kontrola jízdních řádů DPMO, minimum 3600 s |
+| `PRESOV_ENABLED` | `false` | Zapne plánované odjezdy MHD Prešov |
+| `PRESOV_GTFS_INTERVAL_SECONDS` | `86400` | Kontrola jízdních řádů DPMP, minimum 3600 s |
 
 Každý zdroj má vlastní interval obnovování. Pro samotnou Bratislavu nastavte `IDSJMK_ENABLED=false` a `BRATISLAVA_ENABLED=true`. Vypnutí zdroje zastaví jeho stahování a odebere jej z nabídky API, webu a nově přidávaných připojení HA. Data vypnutého zdroje se zachovají pro opětovné zapnutí. Při vypnutí všech zdrojů API vrátí prázdný seznam a `/health/ready` stav 503. Proces dál běží a `/health/live` vrací 200. Healthcheck samostatného API kontejneru používá readiness, takže Docker tento neaktivní stav označí jako `unhealthy`. Aplikace HA sleduje živost procesu.
 
-Přímé spuštění API dovoluje také přepsat adresy pomocí `IDSJMK_GTFS_URL`, `IDSJMK_REALTIME_URL`, `BRATISLAVA_GTFS_URL` a `OLOMOUC_GTFS_URL`. V Compose jsou použity oficiální zdroje.
+Přímé spuštění API dovoluje také přepsat adresy pomocí `IDSJMK_GTFS_URL`, `IDSJMK_REALTIME_URL`, `BRATISLAVA_GTFS_URL`, `OLOMOUC_GTFS_URL` a `PRESOV_GTFS_URL`. V Compose jsou použity oficiální zdroje.
 
 Intervaly můžete změnit v Portaineru v části **Environment variables** daného Stacku pomocí `IDSJMK_GTFS_INTERVAL_SECONDS` a `IDSJMK_REALTIME_INTERVAL_SECONDS` (hodnoty v sekundách). Pokud proměnné neuvedete, použije se 86400 a 60 sekund. Po změně znovu nasaďte Stack. Při prvním startu bez cache se jízdní řád načte ihned. Při restartu s platnou cache se dodrží uložený čas další kontroly. Povolený realtime standardně čeká na první požadavek klienta, který jej potřebuje; po pěti minutách bez takového požadavku se uspí. Parametr API `realtime=false`, statistiky ani healthchecky aktivitu neprodlužují. `IDSJMK_REALTIME_IDLE_TIMEOUT_SECONDS=0` obnoví nepřetržité stahování od startu. Interval určuje prodlevu mezi dokončením obnovy a dalším stažením; při chybách realtime se prodlužuje až na 15 minut (nebo nastavený interval, je-li delší). Po neúspěšném stažení GTFS se pokus opakuje za 60 sekund a při dalších chybách se čekání zdvojnásobuje až na hodinu. Oba zdroje respektují `Retry-After` u HTTP 429/503 a čekání přetrvá restart. Obnova webové tabule a HA integrace z API zůstává každých 30 sekund.
 

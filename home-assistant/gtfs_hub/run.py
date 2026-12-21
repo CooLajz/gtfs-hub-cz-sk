@@ -14,6 +14,7 @@ BOOLEANS = {
     "idsjmk_realtime_enabled": False,
     "bratislava_enabled": False,
     "olomouc_enabled": False,
+    "presov_enabled": False,
 }
 INTERVALS = {
     "idsjmk_gtfs_interval_seconds": (86400, 3600),
@@ -22,6 +23,7 @@ INTERVALS = {
     "idsjmk_realtime_max_age_seconds": (180, 30),
     "bratislava_gtfs_interval_seconds": (86400, 3600),
     "olomouc_gtfs_interval_seconds": (86400, 3600),
+    "presov_gtfs_interval_seconds": (86400, 3600),
 }
 
 
@@ -33,7 +35,7 @@ def options_environment(options):
         raise ValueError(
             "Nepodporované volby: "
             + ", ".join(sorted(unknown))
-            + ". Použijte nastavení s předponou idsjmk_, bratislava_ nebo olomouc_."
+            + ". Použijte nastavení s předponou idsjmk_, bratislava_, olomouc_ nebo presov_."
         )
     environment = {}
     for key, default in BOOLEANS.items():

@@ -26,7 +26,7 @@ Repozitář aplikací a HACS mají rozdílnou funkci. Přidání tohoto repozit�
 
 ## Nastavení
 
-Každý zdroj má vlastní označené volby. Pilotní zdroj Olomouc povolíte volbou **MHD Olomouc — zapnout zdroj**. V integraci potom vyberte oblast **Olomouc (MHD)**.
+Každý zdroj má vlastní označené volby. Olomouc povolíte volbou **MHD Olomouc — zapnout zdroj** a Prešov volbou **MHD Prešov — zapnout zdroj**. V integraci potom vyberte oblast **Olomouc (MHD)** nebo **Prešov (MHD)**.
 
 | Volba | Výchozí hodnota | Význam |
 | --- | --- | --- |
@@ -40,6 +40,8 @@ Každý zdroj má vlastní označené volby. Pilotní zdroj Olomouc povolíte vo
 | `bratislava_gtfs_interval_seconds` | `86400` | Obnova jízdních řádů Bratislavy, minimum 3600 s |
 | `olomouc_enabled` | `false` | Zapnutí plánovaných odjezdů MHD Olomouc |
 | `olomouc_gtfs_interval_seconds` | `86400` | Obnova jízdních řádů DPMO, minimum 3600 s |
+| `presov_enabled` | `false` | Zapnutí plánovaných odjezdů MHD Prešov |
+| `presov_gtfs_interval_seconds` | `86400` | Obnova jízdních řádů DPMP, minimum 3600 s |
 
 Při aktualizaci dosavadní Dev aplikace přejmenujte její původní volby bez předpony na odpovídající `idsjmk_…`. Původní `gtfs_interval_seconds` byl společný; jeho hodnotu podle potřeby nastavte u obou zdrojů. Aplikace nepodporované klíče ohlásí. Uložené jízdní řády, identita a statistiky se touto změnou nepřesouvají.
 

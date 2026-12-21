@@ -2,13 +2,13 @@ import csv
 import io
 import zipfile
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 from google.transit import gtfs_realtime_pb2 as pb
 
-from api.config import Settings, source_settings
+from api.config import SOURCE_DEFINITIONS, Settings, source_settings
 from api.gtfs import SCHEMA_VERSION, TZ, Timetable, normalize_stop, seconds, service_epoch
 from api.main import create_app
 from api.realtime import Realtime, Snapshot
@@ -227,6 +227,7 @@ def test_scheduled_updates_are_kept_until_previous_departures_expire(timetable, 
 @pytest.mark.parametrize("source_id,timezone,codes,grouped", [
     ("bratislava", "Europe/Bratislava", ("A", "B"), True),
     ("olomouc", "Europe/Prague", ("", ""), True),
+    ("presov", "Europe/Bratislava", ("1", "2"), False),
     ("idsjmk", "Europe/Prague", ("", ""), False),
 ])
 def test_source_stop_code_groups_and_direct_platforms(tmp_path, source_id, timezone, codes, grouped):
@@ -1336,7 +1337,8 @@ def test_stop_headsign_applies_to_one_stop_and_direction_filter(tmp_path):
 
 
 @pytest.mark.parametrize("enabled", [
-    (), ("idsjmk",), ("bratislava",), ("olomouc",), ("idsjmk", "bratislava", "olomouc"),
+    (), ("idsjmk",), ("bratislava",), ("olomouc",), ("presov",),
+    ("idsjmk", "bratislava", "olomouc", "presov"),
 ])
 def test_independent_source_enablement_and_readiness(tmp_path, enabled):
     defaults = source_settings()
@@ -1353,7 +1355,7 @@ def test_independent_source_enablement_and_readiness(tmp_path, enabled):
             app.state.sources[source_id].timetable.import_zip(
                 archive(
                     tmp_path / f"{source_id}.zip",
-                    timezone="Europe/Bratislava" if source_id == "bratislava" else "Europe/Prague",
+                    timezone=SOURCE_DEFINITIONS[source_id].timezone,
                 )
             )
         assert client.get("/health/ready").status_code == (200 if enabled else 503)
@@ -1378,6 +1380,93 @@ def test_olomouc_is_schedule_only_with_dpmo_attribution(tmp_path, monkeypatch):
         board = client.get("/api/v1/sources/olomouc/stops/P/departures?realtime=true").json()
         assert board["realtime_enabled"] is False
         assert "alerts" not in board
+
+
+def test_presov_standalone_platforms_and_scheduled_departure_keep_stable_keys(tmp_path, monkeypatch):
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 21, 13, 14, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr("api.main.datetime", FixedDatetime)
+    monkeypatch.setenv("IDSJMK_ENABLED", "false")
+    monkeypatch.delenv("PRESOV_ENABLED", raising=False)
+    assert not Settings().sources["presov"].enabled
+    monkeypatch.setenv("PRESOV_ENABLED", "true")
+    monkeypatch.setenv("PRESOV_REALTIME_ENABLED", "true")
+    settings = Settings(data_dir=tmp_path / "data", download_enabled=False)
+    app = create_app(settings)
+
+    def write_feed(filename, other_departure):
+        with zipfile.ZipFile(tmp_path / filename, "w") as feed:
+            feed.writestr("agency.txt", "agency_timezone\nEurope/Bratislava\n")
+            feed.writestr(
+                "stops.txt",
+                "stop_id,stop_code,stop_name,stop_lat,stop_lon,parent_station,platform_code\n"
+                "35,,Železničná stanica,48.98430,21.24990,,1\n"
+                "241,,Železničná stanica,48.98295,21.24990,,2\n"
+                "250,,Záborské,48.94243,21.28776,,2\n",
+            )
+            feed.writestr("routes.txt", "route_id,route_short_name,route_long_name,route_type\nR,14,,3\n")
+            feed.writestr(
+                "trips.txt", "trip_id,route_id,service_id,trip_headsign\nA,R,PD,Záborské\nB,R,PD,Záborské\n",
+            )
+            feed.writestr(
+                "stop_times.txt",
+                "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                f"A,{other_departure},{other_departure},35,1\nA,14:29:00,14:29:00,250,2\n"
+                "B,14:15:00,14:15:00,241,1\nB,14:26:00,14:26:00,250,2\n",
+            )
+            feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nPD,20261221,1\n")
+        return tmp_path / filename
+
+    timetable = app.state.sources["presov"].timetable
+    assert timetable.import_zip(write_feed("first.zip", "14:17:00"))
+    prefix = "/api/v1/sources/presov"
+    with TestClient(app) as client:
+        source, = client.get("/api/v1/sources").json()["sources"]
+        assert source["id"] == "presov" and source["name"] == "Prešov (MHD)"
+        assert source["timezone"] == "Europe/Bratislava"
+        assert source["realtime_enabled"] is False
+        assert source["attribution"] == {
+            "name": "Dopravný podnik mesta Prešov, akciová spoločnosť",
+            "url": "https://www.arcgis.com/home/item.html?id=f1033ca6c2f4461d9aba285e1c7cb079",
+            "license": "CC BY 4.0",
+        }
+        status = client.get(f"{prefix}/status").json()
+        assert status["stop_identities"]["counts"]["new"] == 3
+        hits = client.get(f"{prefix}/stops", params={"query": "zeleznicna stanica"}).json()["stops"]
+        assert {(hit["id"], hit["platform"], hit["platforms"]) for hit in hits} == {
+            ("35", "1", 0), ("241", "2", 0),
+        }
+        keys = {hit["platform"]: hit["stop_key"] for hit in hits}
+        assert keys["1"] != keys["2"]
+
+    assert timetable.import_zip(write_feed("second.zip", "14:18:00"))
+    with TestClient(create_app(settings)) as client:
+        updated = client.get(f"{prefix}/status").json()
+        assert updated["instance_id"] == status["instance_id"]
+        assert updated["stop_identities"]["revision"] == 2
+        assert updated["stop_identities"]["counts"]["unchanged"] == 3
+        hits = client.get(f"{prefix}/stops", params={"query": "zeleznicna stanica"}).json()["stops"]
+        assert {hit["platform"]: hit["stop_key"] for hit in hits} == keys
+        detail = client.get(f"{prefix}/stops/{keys['2']}").json()
+        assert (detail["id"], detail["platform"], detail["platforms"]) == ("241", "2", [])
+        assert detail["lines"] == ["14"] and detail["directions"] == ["Záborské"]
+        resolved = client.get(f"{prefix}/stop-identities/resolve", params={
+            "stop_id": "241", "name": "Železničná stanica · 2",
+        }).json()
+        assert resolved["stop_key"] == keys["2"]
+        response = client.get(f"{prefix}/stops/{keys['2']}/departures", params={
+            "realtime": "true", "line": "14", "direction": "Záborské",
+        }).json()
+        assert response["realtime_enabled"] is False
+        assert "alerts" not in response
+        row, = response["departures"]
+        assert (row["stop_id"], row["stop_key"], row["platform"]) == ("241", keys["2"], "2")
+        assert (row["line"], row["destination"], row["source"]) == ("14", "Záborské", "schedule")
+        assert row["departure_time"] == row["scheduled_departure"] == "2026-12-21T14:15:00+01:00"
+        assert "delay_seconds" not in row
 
 
 def test_source_intervals_and_saved_data_are_independent(tmp_path, monkeypatch):

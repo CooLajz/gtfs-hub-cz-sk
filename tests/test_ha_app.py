@@ -23,9 +23,10 @@ def test_supervisor_defaults_match_api(monkeypatch):
     settings = Settings()
     jmk, bratislava = settings.sources["idsjmk"], settings.sources["bratislava"]
     olomouc = settings.sources["olomouc"]
+    presov = settings.sources["presov"]
     assert jmk.enabled and not jmk.realtime_enabled
-    assert not bratislava.enabled and not olomouc.enabled
-    assert jmk.gtfs_interval == bratislava.gtfs_interval == olomouc.gtfs_interval == 86400
+    assert not bratislava.enabled and not olomouc.enabled and not presov.enabled
+    assert {source.gtfs_interval for source in settings.sources.values()} == {86400}
     assert (jmk.realtime_interval, jmk.realtime_max_age, jmk.realtime_idle_timeout) == (60, 180, 300)
     assert launcher.options_environment({}) == environment
     assert manifest["options"].keys() == manifest["schema"].keys()
@@ -42,6 +43,7 @@ def test_custom_options(monkeypatch):
         "idsjmk_realtime_interval_seconds": 15, "idsjmk_realtime_max_age_seconds": 30,
         "bratislava_enabled": True, "bratislava_gtfs_interval_seconds": 7200,
         "olomouc_enabled": True, "olomouc_gtfs_interval_seconds": 10800,
+        "presov_enabled": True, "presov_gtfs_interval_seconds": 14400,
     })
     for key, value in environment.items():
         monkeypatch.setenv(key, value)
@@ -52,6 +54,8 @@ def test_custom_options(monkeypatch):
     assert jmk.gtfs_interval == 3600 and bratislava.gtfs_interval == 7200
     olomouc = settings.sources["olomouc"]
     assert olomouc.enabled and not olomouc.realtime_enabled and olomouc.gtfs_interval == 10800
+    presov = settings.sources["presov"]
+    assert presov.enabled and not presov.realtime_enabled and presov.gtfs_interval == 14400
     assert (jmk.realtime_interval, jmk.realtime_max_age) == (15, 30)
 
 
@@ -59,7 +63,7 @@ def test_custom_options(monkeypatch):
     {"idsjmk_realtime_idle_timeout_seconds": -1}, {"idsjmk_realtime_idle_timeout_seconds": True},
     [], None, {"idsjmk_realtime_enabled": "false"}, {"idsjmk_enabled": 1},
     {"idsjmk_gtfs_interval_seconds": 3599}, {"bratislava_gtfs_interval_seconds": 3599},
-    {"olomouc_gtfs_interval_seconds": 3599},
+    {"olomouc_gtfs_interval_seconds": 3599}, {"presov_gtfs_interval_seconds": 3599},
     {"idsjmk_realtime_interval_seconds": 14}, {"idsjmk_realtime_max_age_seconds": 29},
     {"idsjmk_gtfs_interval_seconds": True}, {"bratislava_enabled": "true"},
     {"idsjmk_realtime_interval_seconds": "60"}, {"idsjmk_realtime_max_age_seconds": 60.5},

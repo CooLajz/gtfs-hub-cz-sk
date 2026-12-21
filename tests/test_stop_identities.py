@@ -237,7 +237,8 @@ def test_sources_never_share_identities(tmp_path):
         for group in (OLD, NEW):
             t.import_zip(archive(tmp_path / "current.zip", timezone=t.tz.key, stop_rows=nebovidy(group)))
         keys[source] = t.resolve_stop(OLD)["stop_key"]
-    assert len(set(keys.values())) == len(keys) == 3
+    assert keys.keys() == sources.keys()
+    assert len(set(keys.values())) == len(keys)
     with TestClient(create_app(settings)) as client:
         for source, key in keys.items():
             url = f"/api/v1/sources/{source}/stops/"

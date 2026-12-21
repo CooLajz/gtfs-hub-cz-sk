@@ -2,7 +2,7 @@
 
 <img src="custom_components/gtfs_hub/brand/logo.png" alt="GTFS Hub CZ/SK API server" width="120" height="120">
 
-**Jízdní řády a odjezdy veřejné dopravy z Česka a Slovenska.** API server zpracovává IDS JMK a plánované odjezdy MHD v Bratislavě a Olomouci. U IDS JMK lze zapnout zpoždění, polohy vozidel a upozornění. Stejná data můžete zobrazit i ve webovém prohlížeči nebo použít ve vlastním displeji či aplikaci.
+**Jízdní řády a odjezdy veřejné dopravy z Česka a Slovenska.** API server zpracovává IDS JMK a plánované odjezdy MHD v Bratislavě, Olomouci a Prešově. U IDS JMK lze zapnout zpoždění, polohy vozidel a upozornění. Stejná data můžete zobrazit i ve webovém prohlížeči nebo použít ve vlastním displeji či aplikaci.
 
 ## Obsah
 
@@ -79,6 +79,8 @@ Týdenní obnova zmíněná na [portálu Brna](https://data.brno.cz/datasets/379
 Pro **MHD Bratislava** zapněte volbu **MHD Bratislava** v aplikaci HA nebo nastavte `BRATISLAVA_ENABLED=true` v Dockeru. Zdroj publikuje Dopravný podnik Bratislava pod licencí CC BY 4.0. Podrobnosti najdete v [přehledu zdrojů](docs/data-sources.md).
 
 Pro pilotní zdroj **Olomouc (MHD)** zapněte **MHD Olomouc — zapnout zdroj** v aplikaci HA nebo nastavte `OLOMOUC_ENABLED=true` v Dockeru. Plánované odjezdy tramvají a autobusů poskytuje DPMO podle vlastních [podmínek pro jízdní řády](docs/data-sources.md#olomouc-mhd).
+
+Pro **Prešov (MHD)** zapněte **MHD Prešov — zapnout zdroj** v aplikaci HA nebo nastavte `PRESOV_ENABLED=true` v Dockeru. Plánované odjezdy poskytuje Dopravný podnik mesta Prešov pod licencí CC BY 4.0. Podrobnosti najdete v [přehledu zdrojů](docs/data-sources.md#prešov-mhd).
 
 Mapový podklad používá OpenStreetMap a načítá se při zobrazení mapy v prohlížeči. Pro větší veřejné instalace zvolte vlastní vhodný mapový server v souladu s [podmínkami OSM dlaždic](https://operations.osmfoundation.org/policies/tiles/).
 
