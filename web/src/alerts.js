@@ -6,7 +6,7 @@ export function alertMarkup(alert) {
   return escape(alert.description || alert.title);
 }
 // Preserve expanded notices across refreshes.
-export function renderAlerts(container, data, scope = data?.stop?.id || '') {
+export function renderAlerts(container, data, scope = data?.stop?.stop_key || data?.stop?.id || '') {
   const previousGroup = container.querySelector('.alerts-group');
   const sameScope = previousGroup?.dataset.scope === scope;
   const groupOpen = sameScope ? previousGroup.open : (data?.alerts?.length || 0) <= 2;

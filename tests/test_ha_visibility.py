@@ -15,7 +15,7 @@ def test_polling_leases_manual_refresh_and_modes(tmp_path):
     async def run():
         hass = HomeAssistant(str(tmp_path))
         entry = Mock(pref_disable_polling=False)
-        sub = SimpleNamespace(title="Board", data={"stop_id": "stop"})
+        sub = SimpleNamespace(title="Board", data={"stop_id": "stop", "stop_key": "key"})
         client = SimpleNamespace(departures=AsyncMock(return_value={"departures": []}))
         board = BoardCoordinator(hass, entry, sub, client)
         assert not board.active
@@ -97,6 +97,7 @@ def test_switch_persists_mode_without_reloading_other_boards(tmp_path):
         with patch("custom_components.gtfs_hub.async_get_clientsession"), \
              patch("custom_components.gtfs_hub.Client") as client:
             client.return_value.statistics = AsyncMock(return_value={"lifetime": {}})
+            client.return_value.resolve_board = AsyncMock(return_value=None)
             client.return_value.departures = AsyncMock(return_value={"departures": []})
             await async_setup_entry(hass, entry)
             client.return_value.departures.assert_not_awaited()

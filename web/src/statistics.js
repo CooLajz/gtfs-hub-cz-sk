@@ -26,6 +26,33 @@ export function setupStatistics(apiPrefix, timeZone) {
         })
       : "Zatím nestaženo";
   const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone }).format(new Date());
+  function identityDetails(summary, open) {
+    const section = el("details");
+    section.dataset.section = "stop-identities";
+    section.open = open;
+    const { counts, revision, valid_from } = summary;
+    const date = `${valid_from.slice(6)}. ${valid_from.slice(4, 6)}. ${valid_from.slice(0, 4)}`;
+    section.append(el("summary", `Změny zastávek a stanovišť při posledním importu · jízdní řád od ${date}`));
+    const list = el("ul", undefined, "stats-endpoints");
+    const labels = {
+      unchanged: "Beze změny", remapped: "Přečíslované", renamed: "Přejmenované",
+      new: "Nové", retired: "Zaniklé", merged: "Sloučené", split: "Rozdělené",
+      ambiguous: "Nejednoznačné", reused: "Znovu použitá ID",
+    };
+    for (const [kind, label] of Object.entries(labels)) {
+      const item = el("li", `${label} · ${number(counts[kind])} `);
+      if (counts[kind] && kind !== "unchanged") {
+        const link = el("a", "Podrobnosti v JSON ↗");
+        link.href = `${apiPrefix}/stop-identities?revision=${revision}&kind=${kind}`;
+        link.target = "_blank";
+        link.rel = "noopener";
+        item.append(link);
+      }
+      list.append(item);
+    }
+    section.append(list);
+    return section;
+  }
   const summary = document.getElementById("source-summary");
   const dialog = document.getElementById("statistics-dialog");
   const period = document.getElementById("stats-period");
@@ -158,6 +185,8 @@ export function setupStatistics(apiPrefix, timeZone) {
             ),
           );
       }
+      if (source === "gtfs" && data.stop_identities)
+        panel.append(identityDetails(data.stop_identities, expanded.has("stop-identities")));
       const transfer = metric.value === "bytes" && source !== "api";
       const chartFields =
         source === "api"

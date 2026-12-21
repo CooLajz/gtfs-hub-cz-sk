@@ -88,3 +88,17 @@ Realtime je **výchozí vypnutý**. Pro jeho použití nastavte v `.env` nebo v 
 Stejný obsah GTFS se znovu neimportuje. Parser nový archiv zkontroluje a zveřejní atomicky. Pokud má nový jízdní řád jiné datum začátku platnosti, parser uchová dosavadní kopii ve stejném svazku. Odjezdy a detail spoje vybírají jízdní řád podle provozního dne, takže noční spoj zůstává ve správném jízdním řádu i po půlnoci. Při pravidelné kontrole zdroje parser odstraní doběhlé kopie, jakmile je nepotřebuje ani pro minulé odjezdy. Čistá instalace má k dispozici provozní dny staženého feedu.
 
 Při chybě importu zůstávají uložené jízdní řády dostupné. Realtime snapshot se pravidelně nahrazuje a ověřená cache se obnovuje po restartu.
+
+## Aktualizace na 0.4.0
+
+Zastavte parser a před aktualizací zálohujte celý datový svazek. Zachovejte strukturu všech oblastí včetně `instance-id`, `schedule.sqlite3`, případných `schedule-history-*.sqlite3` a statistik. Od schématu 4 obsahuje hlavní databáze také stálé klíče a historii zastávek. Samotné nové stažení GTFS je neobnoví. Při návratu ke staršímu parseru obnovte odpovídající zálohu.
+
+První start nad daty 0.2.0 nebo 0.3.0 převede schéma 3 před pravidelným stahováním. Vyhraďte místo pro dočasnou kopii databáze. Pro každou oblast ověřte `ready=true`, `schedule.schema_version=4` a `stop_identities` v [odpovědi API](api.md#diagnostika-importu). Potom aktualizujte integraci a web.
+
+### Volitelná obnova již ztracených ID
+
+Pokud starší parser už nahradil jízdní řád z doby nastavení tabule, můžete **před prvním převodem schématu 3** vložit jeden důvěryhodný starší export stejné oblasti jako `stop-history.zip` vedle jejího souboru `schedule.sqlite3`. V kontejneru API jde u IDS JMK o kořen datového svazku, u ostatních oblastí o adresář daného zdroje. Při běžné aktualizaci tento krok vynechte.
+
+Parser archiv dočasně zpracuje, zkontroluje počátek platnosti a shodu většiny stanovišť. Převezme z něj historii pro porovnání s nejstarší uloženou databází. Jeho spoje nezpřístupní. Pokud kontrola neprojde, odložte archiv mimo datový adresář a spusťte parser znovu. Po úspěšném převodu můžete vlastní ZIP odstranit. Ve schématu 4 jej server již nenačítá.
+
+Bez původních dat nelze zpětně určit, které místo staré ID označovalo. Vyberte zastávku [ve stávající tabuli](home-assistant.md#změna-zastávky-bez-smazání-tabule). Server další historické exporty sám nestahuje.

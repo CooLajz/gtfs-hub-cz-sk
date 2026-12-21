@@ -356,10 +356,10 @@ class MapCard extends HTMLElement {
         if (
           !Number.isFinite(stop.lat) ||
           !Number.isFinite(stop.lon) ||
-          seen.has(stop.stop_id)
+          seen.has(stop.stop_key || stop.stop_id)
         )
           continue;
-        seen.add(stop.stop_id);
+        seen.add(stop.stop_key || stop.stop_id);
         this.addStop(stop, this.permanentStops);
       }
       this.stopsLoaded = true;

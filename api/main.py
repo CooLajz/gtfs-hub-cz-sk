@@ -21,12 +21,13 @@ from .gtfs import Timetable, iso
 from .models import DepartureBoard, MapSelection
 from .realtime import Realtime
 from .statistics import Statistics, StatisticsMiddleware
+from .stop_identity import KINDS, StopIdentityError
 from .vehicle_map import catalogue, map_stops, map_vehicles
 
 LOG = logging.getLogger("gtfs_hub")
 
 
-API_VERSION = "0.3.0"
+API_VERSION = "0.4.0"
 API_PREFIX = "/api/v1"
 SOURCE_PREFIX = f"{API_PREFIX}/sources"
 
@@ -203,19 +204,21 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_
             raise HTTPException(422, "Datum musí být v letech 2000–2099")
         result = statistics.snapshot(period, anchor)
         result["sources"] = source_status()
+        result["stop_identities"] = timetable.metadata().get("stop_identities")
         return result
 
     @router.get("/status")
     def status():
         today = datetime.now(tz).date()
-        meta = timetable.metadata(today)
+        meta, identities = timetable.schedule_status(today)
         valid_to = meta.get("valid_to")
         return {
             "version": API_VERSION,
             "instance_id": instance_id,
-            "ready": timetable.ready,
+            "ready": bool(meta),
             **state,
             "schedule": meta,
+            "stop_identities": identities,
             "downloads": source_status(),
             "schedule_expired": bool(valid_to and valid_to < today.strftime("%Y%m%d")),
             "realtime": {
@@ -232,15 +235,35 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_
             else {"enabled": False},
         }
 
+    @router.get("/stop-identities")
+    def stop_identities(
+        revision: int | None = Query(None, ge=1),
+        kind: str | None = None,
+        stop_key: str | None = Query(None, min_length=1, max_length=100),
+        stop_id: str | None = Query(None, min_length=1),
+        offset: int = Query(0, ge=0),
+        limit: int = Query(50, ge=1, le=500),
+    ):
+        ready()
+        if kind is not None and kind not in KINDS[1:]:
+            raise HTTPException(422, "Neznámý druh změny zastávky.")
+        return timetable.identity_changes(revision, kind, stop_key, stop_id, offset, limit)
+
+    @router.get("/stop-identities/resolve")
+    def resolve_stop(stop_id: str = Query(min_length=1), name: str | None = None):
+        ready()
+        stop = timetable.resolve_stop(stop_id, datetime.now(tz), name)
+        return {"instance_id": instance_id, **stop}
+
     @router.get("/stops")
     def stops(query: str = Query("", max_length=100), limit: int = Query(20, ge=1, le=100)):
         ready()
-        return {"stops": timetable.search(query.strip(), limit)}
+        return {"stops": timetable.search(query.strip(), limit, datetime.now(tz).date())}
 
     @router.get("/stops/{stop_id}")
     def stop_detail(stop_id: str):
         ready()
-        return timetable.detail(stop_id)
+        return {"instance_id": instance_id, **timetable.detail(stop_id, datetime.now(tz))}
 
     @router.get(
         "/stops/{stop_id}/departures", response_model=DepartureBoard, response_model_exclude_unset=True
@@ -263,7 +286,8 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_
         use_realtime = settings.realtime_enabled and include_realtime
         if use_realtime:
             # Reject an unknown stop before extending the download activity window.
-            await asyncio.to_thread(timetable.validate_stop, stop_id)
+            resolved = await asyncio.to_thread(timetable.resolve_stop, stop_id, datetime.now(tz))
+            stop_id = resolved["stop_key"]
             await demand.request(wait=not realtime.fresh(realtime.snapshot.timestamp, time.time()))
         view = realtime.frozen() if use_realtime else schedule_only
         now = datetime.now(tz)
@@ -277,12 +301,10 @@ def source_routes(settings, tz, prefix, data_dir, download_enabled, *, group_by_
             line,
             direction,
             previous_limit,
+            include_alerts=use_realtime,
         )
         result["realtime_enabled"] = use_realtime
         if use_realtime:
-            result.update(await asyncio.to_thread(
-                timetable.board_alerts, stop_id, view, now, line, direction
-            ))
             result["realtime_stale"] = not view.fresh(view.snapshot.timestamp, now.timestamp())
         else:
             for row in result["departures"] + result["previous_departures"]:
@@ -407,6 +429,12 @@ def create_app(settings=None):
         lifespan=lifespan,
         description="Jízdní řády, odjezdy a dostupná data v reálném čase podle zdroje.",
     )
+
+    @app.exception_handler(StopIdentityError)
+    async def stop_identity_error(request, exc):
+        return JSONResponse(status_code=exc.status, content={
+            "detail": str(exc), "code": exc.code, "candidates": exc.candidates,
+        })
 
     @app.exception_handler(KeyError)
     async def not_found(request, exc):

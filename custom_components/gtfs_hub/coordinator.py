@@ -4,9 +4,11 @@ import asyncio
 import logging
 from datetime import timedelta
 
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .client import APIError
+from .client import APIError, StopSelectionError
+from .const import DOMAIN
 
 LOGGER = logging.getLogger(__name__)
 LEASE_SECONDS = 90
@@ -23,6 +25,7 @@ class BoardCoordinator(DataUpdateCoordinator):
         self._fetch_task = None
         self._manual = 0
         self._mode_listeners = set()
+        self.selection_error = None
         super().__init__(
             hass, LOGGER, name=subentry.title, config_entry=entry,
             update_interval=timedelta(seconds=30) if self.continuous else None,
@@ -82,9 +85,51 @@ class BoardCoordinator(DataUpdateCoordinator):
             self._wake_task = None
             self.async_update_listeners()
 
+    def _selection_issue(self, reason):
+        if self.selection_error == reason:
+            return
+        self.selection_error = reason
+        issue_id = f"stop_selection_{self.subentry.subentry_id}"
+        if reason and reason != "inactive":
+            ir.async_create_issue(
+                self.hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                translation_key="stop_selection",
+                translation_placeholders={"board": self.subentry.title, "reason": reason},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    async def async_stop_reference(self):
+        """Upgrade in place, including boards with visibility-controlled refresh."""
+        data = self.subentry.data
+        if data.get("stop_key"):
+            return data["stop_key"]
+        try:
+            key = await self.client.resolve_board(data, self.config_entry.data["instance_id"])
+        except StopSelectionError as exc:
+            self._selection_issue(str(exc))
+            raise
+        if key is None:
+            return data["stop_id"]
+        # A concurrent user edit or removal takes precedence over this lookup.
+        current = self.config_entry.subentries.get(self.subentry.subentry_id)
+        if current is not self.subentry or current.data is not data:
+            raise APIError("Board changed during migration")
+        self.hass.config_entries.async_update_subentry(
+            self.config_entry, current, data={**data, "stop_key": key},
+        )
+        self._selection_issue(None)
+        return key
+
     async def _fetch(self):
         try:
-            return await self.client.departures(self.subentry.data["stop_id"], self.subentry.data)
+            reference = await self.async_stop_reference()
+            board = await self.client.departures(reference, self.subentry.data)
+            self._selection_issue(None)
+            return board
+        except StopSelectionError as exc:
+            self._selection_issue(str(exc))
+            raise UpdateFailed(f"Zastávku nelze určit ({exc}). Zkontrolujte nastavení tabule.") from exc
         except APIError as exc:
             raise UpdateFailed("GTFS Hub CZ/SK API není dostupné") from exc
 
@@ -109,6 +154,7 @@ class BoardCoordinator(DataUpdateCoordinator):
             self._manual -= 1
 
     async def async_shutdown(self):
+        self._selection_issue(None)
         if self._lease_timer:
             self._lease_timer.cancel()
             self._lease_timer = None

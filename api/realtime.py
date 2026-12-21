@@ -152,11 +152,12 @@ class Realtime:
                 and distance(vehicle["position"], first) <= 100
             ):
                 return {
-                    "stop_id": first["stop_id"], "stop_sequence": first["seq"],
+                    "stop_id": first["stop_id"], "stop_key": first.get("stop_key"),
+                    "stop_sequence": first["seq"],
                     "status": "before_departure", "source": "schedule_and_position",
                 }
         return {
-            "stop_id": stop["stop_id"], "stop_sequence": stop["seq"],
+            "stop_id": stop["stop_id"], "stop_key": stop.get("stop_key"), "stop_sequence": stop["seq"],
             "status": status, "source": "realtime",
         }
 

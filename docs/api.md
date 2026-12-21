@@ -22,20 +22,64 @@ Seznam oblastí získáte přes `GET /api/v1/sources`. U každé oblasti API vra
 | --- | --- |
 | `/api/v1/sources/idsjmk/status` | Identita, verze, připravenost, stav importu, platnost a stáří dat |
 | `/api/v1/sources/idsjmk/stops?query=nadrazi&limit=20` | Zastávky; hledání bez diakritiky, stanoviště seskupená pod rodičem |
-| `/api/v1/sources/idsjmk/stops/{id}` | Detail včetně stanovišť, linek a cílových směrů z jízdního řádu |
-| `/api/v1/sources/idsjmk/stops/{id}/departures?limit=10&horizon=1440` | Odjezdy, rodičovská zastávka zahrnuje svá stanoviště |
+| `/api/v1/sources/idsjmk/stops/{stop_key}` | Detail včetně stanovišť, linek a cílových směrů z jízdního řádu |
+| `/api/v1/sources/idsjmk/stops/{stop_key}/departures?limit=10&horizon=1440` | Odjezdy, rodičovská zastávka zahrnuje svá stanoviště |
+| `/api/v1/sources/idsjmk/stop-identities/resolve?stop_id=U15118N1863` | Převod uloženého ID bez aktivace realtime |
+| `/api/v1/sources/idsjmk/stop-identities?kind=merged` | Změny zastávek při importu a možní nástupci |
 | `/api/v1/sources/idsjmk/trips/{id}?service_date=2026-10-11` | Zastávky konkrétního spoje a dostupná poloha |
 | `/api/v1/sources/idsjmk/vehicles?trip_id=123` | Vozidla, souřadnice a stáří zpráv |
 | `/health/live` | Proces běží |
 | `/health/ready` | Je připraven alespoň jeden zapnutý zdroj |
 
-Parametry odjezdů: `realtime` (`true` / `false`, výchozí `true`), `limit` 1–100, `horizon` 1–2880 minut, `line` (například `501`), `direction` (přesný název cíle z detailu zastávky), `previous_limit` 0–10 (výchozí 0). Pro konkrétní stanoviště použijte jeho ID v URL. Směry v detailu jsou všechny varianty v platném souboru GTFS, nikoli jen aktuálně jedoucí varianty.
+Parametry odjezdů: `realtime` (`true` / `false`, výchozí `true`), `limit` 1–100, `horizon` 1–2880 minut, `line` (například `501`), `direction` (přesný název cíle z detailu zastávky), `previous_limit` 0–10 (výchozí 0). Pro konkrétní stanoviště použijte v URL jeho vlastní `stop_key`. Směry v detailu jsou všechny varianty v platném souboru GTFS, nikoli jen aktuálně jedoucí varianty.
 
 V Bratislavě a Olomouci API seskupuje samostatná stanoviště se společným kódem dopravce. ID společné zastávky získáte z vyhledávání a původní ID jednotlivých stanovišť z jejího detailu. U stanovišť bez označení může detail obsahovat volitelný popisek `label` s příklady linek a směrů.
 
 Základ odpovědi odjezdů je `stop`, `generated_at`, `timezone`, `realtime_enabled` a pole `departures` a `previous_departures`. Schéma každého řádku je popsané v OpenAPI. Pro HA jsou připravená také pole `departure_time_display` a `minutes_until`. Minuty platí k `generated_at`, nejsou běžícími hodinami; klient musí odpověď obnovovat.
 
 `departure_time` je odhad, pokud je dostupný, jinak plánovaný čas. `scheduled_departure` zůstává zachován. `service_date` určuje provozní den. Odjezd v 01:05 může patřit předchozímu dni jako 25:05. Pokud se v časovém okně střídají jízdní řády, provozní den určuje i verzi jízdního řádu použitou pro odjezd a detail spoje. Seznam se řadí podle výsledného okamžiku. Konečné zastávky bez dalšího pokračování spoje se nevydávají za odjezdy.
+
+## Stálé klíče zastávek a stanovišť
+
+Od 0.4.0 ukládejte společně `source_id`, `instance_id` z odpovědi `/status` a řetězec `stop_key`. Klíč platí pro konkrétní zdroj na daném serveru. Platnost zachováte i po restartu a úklidu starých jízdních řádů, pokud uchováte [data serveru](deployment.md#aktualizace-na-040). Na jiném serveru nebo po ztrátě databáze vyberte zastávku znovu.
+
+1. Z odpovědi na `GET /api/v1/sources/idsjmk/stops?query=Nebovidy` vyberte `stops[].stop_key`. Je to klíč celé zastávky. Pro jednotlivé stanoviště použijte jeho vlastní `platforms[].stop_key` z detailu. U samostatné zastávky není další výběr potřeba.
+2. Do cesty `/stops/{stop_id}` nebo `/stops/{stop_id}/departures` vložte tento klíč. Parametr cesty v OpenAPI nadále nese název `stop_id`. Zachovejte své filtry linky a směru.
+3. Výsledek `stop.stop_key` identifikuje vybranou tabuli, `stop.id` odpovídá dnešnímu katalogu. Každý odjezd obsahuje vlastní `stop_id` a `stop_key` stanoviště pro příslušný provozní den. Při změně jízdního řádu může mít stejné stanoviště včera a dnes odlišné `stop_id`. Detail spoje, mapa a poloha vozidla vracejí obě hodnoty. Upozornění zachovávají původní selektory GTFS a doplňují `stop_key` k rozpoznaným `affected_entities[].stop_id`.
+
+### Převod staršího klienta
+
+Je-li původní ID v historii jednoznačné, funguje dál i přímo v cestě. Pro displej se starší konfigurací použijte jednorázově následující dotaz. Volitelný parametr `name` ověří také uložený název. Server nepoužívá název jako náhradní způsob hledání při chybějícím ID.
+
+```sh
+curl -G 'http://127.0.0.1:8000/api/v1/sources/idsjmk/stop-identities/resolve' \
+  --data-urlencode 'stop_id=U15118N1863' --data-urlencode 'name=Nebovidy, u kostela'
+```
+
+Při úspěchu ověřte shodu `instance_id` a uložte vrácený `stop_key`. Další pole jsou `id`, `name`, `parent` a `platform`. V exportech IDS JMK z prosince 2026 se například skupina `U15118N1863` změnila na `U15118N1866`. Obě stanoviště `U15118Z1` a `U15118Z2` zůstala zachována. Historie serveru musí obsahovat původní ID.
+
+Při chybě rozlišujte HTTP stav a pole `code`. V `detail` je vysvětlení, `candidates` obsahuje případné návrhy s `id`, `stop_key` a `name` z doby změny. Před novým uložením nechte uživatele potvrdit výběr v aktuálním katalogu. Nepřepínejte automaticky na prvního kandidáta ani zpět na původní ID.
+
+| HTTP | `code` | Význam |
+| --- | --- | --- |
+| 404 | `unknown` | Server nemá tuto zastávku v dostupné historii. |
+| 409 | `merged`, `split` | Skupiny se sloučily nebo rozdělily. Výběr může změnit množinu odjezdů. |
+| 409 | `reused` | Stejné ID patřilo více klíčům. Původní ID je blokováno i v případě, že se dnes znovu vyskytuje. |
+| 409 | `ambiguous` | Podklady jsou v rozporu nebo nesouhlasí uložený název. |
+| 409 | `inactive` | Zastávka je známá, ale není v právě platném jízdním řádu. Dotaz lze později zopakovat. |
+| 410 | `retired` | Zastávka zanikla bez známého nástupce. Pokud ještě čeká na poslední plánovaný noční odjezd z předchozího provozního dne, tabule zůstane do tohoto odjezdu dostupná. |
+
+### Diagnostika importu
+
+`/status` a `/statistics` uvádějí v `stop_identities` poslední úspěšný import včetně čísla `revision`, času `imported_at`, počátku platnosti `valid_from` a počtů `counts`. V `/status` porovnejte také `schedule.stop_identities` pro dnešní jízdní řád. Čísla se mohou lišit, pokud již máte stažený budoucí jízdní řád.
+
+- `unchanged`, `remapped`, `renamed` počítají zachované identity beze změny, po změně ID a po změně názvu. Při změně obou se započítá přečíslování.
+- `new` zahrnuje všechny nově přidělené klíče. `retired`, `merged`, `split` a `ambiguous` počítají původní identity bez bezpečného pokračování. Sloučení dvou skupin tak vykáže dvě původní skupiny a jednu novou.
+- `reused` je doplňkový počet kolizí ID. Může se překrývat s ostatními kategoriemi.
+
+`GET /api/v1/sources/idsjmk/stop-identities` vypisuje změny posledního importu. Použijte `revision=2` pro jinou revizi, `kind=split` pro druh změny nebo `stop_key=…` pro historii vybraného klíče napříč revizemi. Nezměněné položky mají jen součet. Stránkujte pomocí `offset` a `limit` podle pole `total`. Záznam změny obsahuje také `previous_id` a případné kandidáty. Ve webových statistikách najdete stejný souhrn u jízdních řádů s odkazy na podrobnosti.
+
+Pro dohledání kolize použijte například `GET /api/v1/sources/idsjmk/stop-identities?stop_id=U15722Z1`. Získáte historii všech klíčů spojených s tímto ID včetně pozdějších změn na jiná ID. Výchozí velikost stránky je 50, maximální 500.
 
 ## Původ časů
 
@@ -65,7 +109,7 @@ Web používá AJAX (`fetch`) po 30 sekundách i po návratu na záložku nebo o
 
 `wheelchair_accessible` a `bikes_allowed` jsou ve výpisu odjezdů i detailu spoje. Čtou se ze statického `trips.txt`: hodnota `1` se převádí na `true`, `2` na `false` a `0` / prázdné na `null`. Význam odpovídá [specifikaci GTFS](https://gtfs.org/documentation/schedule/reference/#tripstxt). Neznámá informace není zákaz. Web ukazuje piktogramy pouze pro `true`; detail používá stejné ikony s popiskem. Neuvedené a nepodporované hodnoty se vracejí jako `null`.
 
-Jde o plánované vlastnosti vozidla/spoje, nikoli potvrzení výbavy právě nasazeného vozu. Přístupnost vozidla neznamená přístupnost zastávky či nástupiště a povolení kol negarantuje volné místo. Klimatizaci současné zpracovávané zdroje neuvádějí. Aktuální schéma uloženého jízdního řádu je 3. Cache schématu 2 se obnoví novým atomickým importem GTFS. Nepodporovaný formát server při startu ohlásí bez změny souboru.
+Jde o plánované vlastnosti vozidla/spoje, nikoli potvrzení výbavy právě nasazeného vozu. Přístupnost vozidla neznamená přístupnost zastávky či nástupiště a povolení kol negarantuje volné místo. Klimatizaci současné zpracovávané zdroje neuvádějí. Aktuální schéma je 4. Schéma 3 se převede z uložených dat včetně identit zastávek. Cache schématu 2 se obnoví novým atomickým importem GTFS. Nepodporovaný formát server při startu ohlásí bez změny souboru.
 
 ## Generování odkazu na webu
 
@@ -75,7 +119,7 @@ Volba **Zobrazit poslední minulý odjezd** je na webu výchozí **vypnutá**. P
 
 ## Zastávka hlášená vozidlem
 
-Vozidla obsahují `current_stop` s `stop_id`, `stop_sequence` a `status`: `in_transit_to` znamená následující zastávku, `incoming_at` příjezd a `stopped_at` stání v uvedené zastávce. Nejde o konečnou zastávku spoje. Při stání neoznačujeme tuto zastávku za následující.
+Vozidla obsahují `current_stop` s `stop_id`, `stop_key`, `stop_sequence` a `status`: `in_transit_to` znamená následující zastávku, `incoming_at` příjezd a `stopped_at` stání v uvedené zastávce. Nejde o konečnou zastávku spoje. Při stání neoznačujeme tuto zastávku za následující.
 
 Pořadí se ověřuje proti jízdnímu řádu. Pokud ho zdroj neposkytuje (aktuální feed KORDIS uvádí pouze ID zastávky), použije se ID jen při jednoznačném výskytu v trase. Při nejednoznačnosti, rozporu, zastaralé zprávě nebo chybějící použitelné poloze je `current_stop: null`. Web zvýrazňuje odpovídající zastávku v seznamu i na mapě a zvýraznění obnovuje s polohou vozidla.
 
@@ -125,7 +169,7 @@ Realtime je výchozí vypnutý. Zapněte jej na serveru pomocí `IDSJMK_REALTIME
 Každý klient může realtime vypnout pro konkrétní požadavek parametrem **`realtime=false`**, i když jej server povoluje:
 
 ```text
-/api/v1/sources/idsjmk/stops/ID/departures?limit=10&realtime=false
+/api/v1/sources/idsjmk/stops/STOP_KEY/departures?limit=10&realtime=false
 /api/v1/sources/idsjmk/trips/ID?service_date=2026-10-13&realtime=false
 /api/v1/sources/idsjmk/vehicles?realtime=false
 ```
@@ -216,7 +260,7 @@ HA zpřístupňuje tyto pevně vymezené operace přihlášeným klientům pomoc
 se do Recorderu.
 
 - `POST /api/v1/sources/idsjmk/map/stops`: stejné pole výběru linek a směrů jako pro vozidla
-  (nejvýše 20 položek). Vrací `stops` s `stop_id`, `name`, `lat`, `lon`,
+  (nejvýše 20 položek). Vrací `stops` s `stop_id`, `stop_key`, `name`, `lat`, `lon`,
   `route_id`, `line` a `direction`. Obsahuje zastávky všech variant linky
   ve vybraných směrech, nezávisle na realtime a aktuálně jedoucích vozidlech.
   HA tuto operaci předává akcí `stops` v příkazu `gtfs_hub/map`.

@@ -59,6 +59,25 @@ Aplikace **GTFS Hub CZ/SK** používá samostatné soubory `home-assistant/gtfs_
 
 Samotný seznam HACS může nadále zobrazovat zástupnou ikonu kvůli [známému problému HACS s místními obrázky integrací](https://github.com/hacs/integration/issues/5402). To neznamená chybu instalace; logo je rovněž součástí README v detailu repozitáře. Zobrazení v HACS závisí na opravě jeho rozhraní.
 
+## Aktualizace tabulí na 0.4.0
+
+Pokud už používáte GTFS Hub CZ/SK 0.2.0 nebo 0.3.0, **ponechte svá připojení i tabule**. Zálohujte data serveru a konfiguraci HA. Nejprve aktualizujte parser se stejným datovým svazkem a potom integraci. Restartujte Home Assistant. Pokud už starý server původní jízdní řád přepsal a máte jeho ZIP, přečtěte si [volitelný postup před prvním startem](deployment.md#aktualizace-na-040).
+
+Integrace u každé dosavadní tabule ověří uložené ID, název a identitu serveru. Při jednoznačné shodě doplní `stop_key` přímo do tabule. Zůstanou zachovány senzor, přepínač, jejich `entity_id` i `unique_id`, zařízení, podřízená konfigurace, linka, směr, limit, realtime a režim obnovování. Dashboardy a automatizace nemusíte upravovat. Tabule obnovované jen při zobrazení se při převodu nedotazují na odjezdy. Po výpadku serveru se převod zopakuje při další obnově tabule.
+
+### Změna zastávky bez smazání tabule
+
+Pokud nelze výběr bezpečně převést, například po sloučení zastávek, integrace zobrazí upozornění v **Nastavení → Systém → Opravy**. Postižená tabule zůstane nedostupná. Ostatní tabule mohou pokračovat.
+
+1. V **Nastavení → Zařízení a služby → GTFS Hub CZ/SK** ověřte připojenou oblast a server. U konkrétní tabule zvolte **Překonfigurovat**.
+2. Zaškrtněte **Změnit zastávku, stanoviště nebo filtry**. Zkontrolujte limit a realtime.
+3. Vyhledejte zastávku, potvrďte stanoviště, linku a směr. Zkontrolujte zejména volby, které už nová zastávka nenabízí. Formulář u nich nabídne všechny možnosti.
+4. Uložte výběr. Použije se stávající senzor a zařízení. Stejným postupem můžete tabuli kdykoliv přesměrovat i na jinou zastávku.
+
+V atributech senzoru najdete stálý `stop_key` a po načtení odjezdů aktuální `stop_id`. Pomocí **Stáhnout diagnostiku** u připojení ověříte verzi serveru, shodu zdroje, součty změn a stav převodu jednotlivých tabulí. Diagnostika vynechává adresu serveru a názvy zastávek. Význam chyb uvádí [dokumentace API](api.md#převod-staršího-klienta).
+
+U ručně vytvořených REST senzorů a displejů nahraďte ID v URL stálým klíčem podle [návodu pro klienty](api.md#stálé-klíče-zastávek-a-stanovišť). Integrace neupravuje ručně napsaný YAML. Ponechte stávající `unique_id` senzoru. Nově generované odkazy z webu již používají klíče serveru 0.4.0.
+
 ## Přidání serveru a první tabule
 
 Při přechodu z interní verze přidejte připojení znovu, pokud v něm chybí vybraná oblast.

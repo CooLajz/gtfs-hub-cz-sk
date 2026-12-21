@@ -44,5 +44,5 @@
     "olomouc_enabled": "bool",
     "olomouc_gtfs_interval_seconds": "int(3600,)"
   },
-  "version": "0.3.0-dev70001"
+  "version": "0.4.0-dev71001"
 }

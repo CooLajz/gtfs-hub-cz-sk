@@ -1,3 +1,10 @@
+# 0.4.0
+
+- Parser uchová i dosavadní jízdní řád, pokud nový začne platit později. Odjezdy včetně nočních spojů vybírá podle provozního dne.
+- Zastávky a stanoviště mají stálé klíče. Při každém importu parser kontroluje změny, uchovává historii ID a zpřístupňuje přehled změn v API a ve webových statistikách.
+- Před aktualizací zálohujte celý datový svazek. Databáze verzí 0.2.0 a 0.3.0 se převedou při prvním spuštění. Pokud již máte jen nový jízdní řád, můžete před převodem dodat starší export stejného zdroje jako `stop-history.zip`.
+- Aktualizujte také integraci. Jednoznačné tabule převede automaticky. Při sporné změně můžete vybrat zastávku přímo na stávající tabuli a zachovat své entity a automatizace.
+
 # 0.3.0
 
 - Přibyly plánované odjezdy tramvají a autobusů MHD Olomouc z dat Dopravního podniku města Olomouce. Zdroj povolíte v konfiguraci aplikace.

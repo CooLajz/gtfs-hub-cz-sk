@@ -18,7 +18,7 @@ JMK_API = "/api/v1/sources/idsjmk"
 
 def archive(
     path, invalid=False, *, timezone="Europe/Prague", stop_name="Nádraží", frequencies=None,
-    stop_headsign="", shared_stop_code_platforms=None, line="501", feed_start=None,
+    stop_headsign="", shared_stop_code_platforms=None, line="501", feed_start=None, stop_rows=None,
 ):
     files = {
         "agency.txt": [["agency_timezone"], [timezone]],
@@ -101,6 +101,11 @@ def archive(
         files["feed_info.txt"] = [["feed_start_date", "feed_end_date"], [feed_start, "20261231"]]
     if invalid:
         files.pop("trips.txt")
+    if stop_rows:
+        files["stops.txt"][1:3] = stop_rows
+        for row in files["stop_times.txt"][1:]:
+            if row[3] == "A":
+                row[3] = next(s[0] for s in stop_rows if s[5] == 0)
     with zipfile.ZipFile(path, "w") as z:
         for name, rows in files.items():
             s = io.StringIO()
@@ -246,8 +251,9 @@ def test_source_stop_code_groups_and_direct_platforms(tmp_path, source_id, timez
     prefix = f"/api/v1/sources/{source_id}/stops"
     with TestClient(app) as client:
         hits = client.get(prefix, params={"query": "nadrazi"}).json()["stops"]
-        assert client.get(f"{prefix}/P").json()["platforms"] == [{"id": "D", "name": "Původní uzel",
-                                                                 "platform": "X"}]
+        platform, = client.get(f"{prefix}/P").json()["platforms"]
+        assert platform == {"id": "D", "name": "Původní uzel", "platform": "X",
+                            "stop_key": timetable.detail("D")["stop_key"]}
         assert client.get(f"{prefix}/C").json()["platforms"] == []
         assert client.get(f"{prefix}/A").json()["id"] == "A"
         if not grouped:

@@ -23,6 +23,7 @@ Pro běžné použití nepotřebujete programovat ani psát YAML. Nastavíte zdr
 | --- | --- |
 | Začít od nuly | [Průvodce instalací pro uživatele](docs/home-assistant.md#než-začnete) |
 | Zobrazit odjezdy své zastávky | [Přidání integrace a tabule](docs/home-assistant.md#přidání-serveru-a-první-tabule) |
+| Zachovat tabuli po změně zastávky | [Převod a nový výběr bez smazání tabule](docs/home-assistant.md#aktualizace-tabulí-na-040) |
 | Vybrat vzhled a pochopit údaje | [Odjezdová karta](docs/home-assistant.md#vlastní-odjezdová-karta) |
 | Vidět výluky a omezení | [Karta upozornění](docs/home-assistant.md#karta-upozornění-z-více-tabulí) |
 | Sledovat vozidla na mapě | [Mapová karta](docs/home-assistant.md#mapa-vozidel) |
@@ -39,6 +40,7 @@ API vrací JSON pro odjezdové tabule, polohy, upozornění a statistiky. Web i 
 | Téma | Dokumentace |
 | --- | --- |
 | Architektura, lokální spuštění a testy | [Vývojářský průvodce](docs/development.md) |
+| Uložit zastávku do displeje nebo aplikace | [Stálé klíče, stará ID a diagnostika](docs/api.md#stálé-klíče-zastávek-a-stanovišť) |
 | Endpointy, časy, odhady a datové kontrakty | [Reference API](docs/api.md) |
 | Docker, Portainer, reverse proxy a proměnné | [Instalace a provoz serveru](docs/deployment.md) |
 | Vydávání a distribuční balíčky | [Vydávání verzí](docs/releases.md) |

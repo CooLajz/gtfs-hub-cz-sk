@@ -38,9 +38,10 @@ def map_stops(timetable, selections):
         args.extend((route_id, direction, direction))
     with timetable.connect() as db:
         rows = db.execute(
-            """SELECT DISTINCT t.route_id,t.direction,r.line,s.id AS stop_id,s.name,s.lat,s.lon
+            """SELECT DISTINCT t.route_id,t.direction,r.line,s.id AS stop_id,k.stop_key,s.name,s.lat,s.lon
             FROM trips t JOIN routes r ON r.id=t.route_id
             JOIN times st ON st.trip_id=t.id JOIN stops s ON s.id=st.stop_id
+            JOIN stop_keys k ON k.stop_id=s.id
             WHERE """ + " OR ".join(conditions) + " ORDER BY r.line,s.name,s.id,t.direction",
             args,
         )
