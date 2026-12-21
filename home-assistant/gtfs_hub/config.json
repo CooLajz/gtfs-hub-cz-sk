@@ -30,7 +30,9 @@
     "bratislava_enabled": false,
     "bratislava_gtfs_interval_seconds": 86400,
     "olomouc_enabled": false,
-    "olomouc_gtfs_interval_seconds": 86400
+    "olomouc_gtfs_interval_seconds": 86400,
+    "presov_enabled": false,
+    "presov_gtfs_interval_seconds": 86400
   },
   "schema": {
     "idsjmk_enabled": "bool",
@@ -42,7 +44,9 @@
     "bratislava_enabled": "bool",
     "bratislava_gtfs_interval_seconds": "int(3600,)",
     "olomouc_enabled": "bool",
-    "olomouc_gtfs_interval_seconds": "int(3600,)"
+    "olomouc_gtfs_interval_seconds": "int(3600,)",
+    "presov_enabled": "bool",
+    "presov_gtfs_interval_seconds": "int(3600,)"
   },
-  "version": "0.3.0"
+  "version": "0.4.0"
 }
