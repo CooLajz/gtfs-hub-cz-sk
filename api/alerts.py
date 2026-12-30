@@ -76,13 +76,24 @@ def select_alerts(alerts, contexts, routes, now):
                 return False
         return True
 
+    # Only trip selectors read trip_id; other selectors give the same result for every trip
+    # sharing a route, direction and stop, so they are checked once per distinct combination.
+    distinct = list({
+        (row["route_id"], row["direction"], row["line"], row["type"], row["stop_id"], row["parent"]): row
+        for row in contexts
+    }.values())
     output = []
     seen = set()
     for alert in alerts:
         periods = alert["active_period"]
         if periods and not any(p.get("start", 0) <= now < p.get("end", float("inf")) for p in periods):
             continue
-        matched = [(s, row) for s in alert["affected_entities"] for row in contexts if matches(s, row)]
+        matched = [
+            (s, row)
+            for s in alert["affected_entities"]
+            for row in (contexts if "trip" in s else distinct)
+            if matches(s, row)
+        ]
         if not matched or alert["key"] in seen:
             continue
         seen.add(alert["key"])

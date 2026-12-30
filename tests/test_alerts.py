@@ -121,6 +121,23 @@ def test_selector_and_and_station_platform_scope(timetable):
     assert not board(timetable, f)["alerts"]  # unknown fields cannot widen scope
 
 
+def test_trip_selectors_match_each_trip_sharing_route_and_stop(timetable):
+    # Trips T and N share route, direction and stop A; only trip selectors may tell them apart.
+    for trip_id in ("T", "N"):
+        f = feed(route=None)
+        f.entity[0].alert.informed_entity[0].trip.trip_id = trip_id
+        alert, = board(timetable, f)["alerts"]
+        assert alert["scope"] == "trip" and alert["matched_lines"] == ["501"]
+    f = feed(route=None)
+    f.entity[0].alert.informed_entity[0].trip.trip_id = "unknown"
+    assert board(timetable, f)["alerts"] == []
+    f.entity[0].alert.informed_entity.add(route_id="R")
+    alert, = board(timetable, f)["alerts"]
+    assert alert["scope"] == "line"
+    f.entity[0].alert.informed_entity[0].trip.trip_id = "N"
+    assert board(timetable, f)["alerts"][0]["scope"] == "mixed"
+
+
 def test_alert_expiry_freshness_and_removed_feed(timetable):
     now = int(time.time())
     assert not board(timetable, feed(start=now + 3600))["alerts"]
